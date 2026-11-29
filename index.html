@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=16">
+<link rel="stylesheet" href="app.css?v=17">
 </head>
 <body data-tab="mine">
 
@@ -108,6 +108,17 @@
     </div>
     <div class="favs" id="favs"></div>
     <div class="shows" id="shows"></div>
+    <section class="panel wkbox" aria-labelledby="wkh">
+      <div class="wkhead">
+        <h3 id="wkh">✨ 주간 이벤트</h3>
+        <div class="nav"><button class="btn" id="wkprev" aria-label="지난주">‹</button><span class="wklabel" id="wklabel"></span><button class="btn" id="wknext" aria-label="다음 주">›</button></div>
+      </div>
+      <p class="sub">AI가 구글에서 이 주의 회차 이벤트(스페셜 커튼콜, 관객과의 대화, 증정 이벤트 등)와 방송·팬미팅 소식을 찾아 달력에 넣어 줘요. 매주 처음 들어올 때 자동으로 찾아요. 틀릴 수 있으니 출처를 꼭 확인하세요.</p>
+      <ul class="list" id="wklist"></ul>
+      <div class="wkact"><button class="btn pri" id="wkgo">✨ AI로 찾기</button><span class="wkmeta" id="wkmeta"></span></div>
+      <p class="err" id="wkerr"></p>
+      <div id="wksug"></div>
+    </section>
     <section class="acal" aria-label="애정배우 일정 달력">
       <div class="calhead">
         <h2 id="atitle"></h2>
@@ -335,6 +346,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

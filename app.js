@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 16;
+const APP_V = 17;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -187,7 +187,7 @@ function startListeners() {
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
     const notes = {};
     for (const d of snap.docs) if (d.id !== 'main') notes[d.id] = d.data();
-    aiNotes = notes;
+    aiNotes = notes; notesReady = true; setTimeout(autoWeek, 600);
     const md0 = snap.docs.find(d => d.id === 'main');
     const v = md0 ? md0.data() : {};
     const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
@@ -275,6 +275,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
     const evs = withMine ? mineOn(key) : [], ps = withActor ? perfsOn(key, fav) : [], runs = withMine ? [] : showsOn(key, fav);
     const fevs = withMine ? friendsOn(key) : [];
     const ph = withMine ? photosOn(key)[0] : null;
+    const wks = !withMine && fav ? wkOn(key, fav) : [];
     const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel', ph && 'hasph'].filter(Boolean).join(' ');
     const label = `${m + 1}월 ${d}일${h ? ' ' + h : ''}${evs.length ? ', 내 일정 ' + evs.length + '개' : ''}${ps.length ? ', 배우 회차 ' + ps.length + '개' : ''}${fevs.length ? ', 친구 일정 ' + fevs.length + '개' : ''}`;
     let inner = `${ph ? `<img class="cbg" src="${esc(ph.src)}" alt="" loading="lazy">` : ''}<span class="n"><span>${d}</span></span>`;
@@ -285,11 +286,12 @@ function gridHTML(y, m, withMine, withActor, fav) {
     }
     const cap = withMine ? 2 : 3;
     inner += ps.slice(0, cap).map(p => `<span class="aev" style="--c:${colorOfP(p)}">${esc(p.time)} ${esc(perfTitle(p))}</span>`).join('');
+    inner += wks.slice(0, 2).map(w => `<span class="wev">✨ ${esc(w.title)}</span>`).join('');
     inner += evs.slice(0, 2).map(e => `<span class="ev" style="--c:${colorOfE(e)}">${esc(e.title)}</span>`).join('');
     inner += fevs.slice(0, 2).map(f => `<span class="fev">${esc(f.emoji)} ${esc(f.title)}</span>`).join('');
     const more = Math.max(0, evs.length - 2) + Math.max(0, ps.length - cap) + Math.max(0, fevs.length - 2);
     if (more) inner += `<span class="h" style="color:var(--muted)">+${more}</span>`;
-    inner += `<span class="dots">${ps.slice(0, 3).map(p => `<span class="dot a" style="--c:${colorOfP(p)}"></span>`).join('')}${evs.slice(0, 3).map(e => `<span class="dot" style="background:${colorOfE(e)}"></span>`).join('')}${[...new Set(fevs.map(f => f.emoji))].slice(0, 2).map(x => `<span class="femo">${esc(x)}</span>`).join('')}</span>`;
+    inner += `<span class="dots">${wks.length ? '<span class="dot w"></span>' : ''}${ps.slice(0, 3).map(p => `<span class="dot a" style="--c:${colorOfP(p)}"></span>`).join('')}${evs.slice(0, 3).map(e => `<span class="dot" style="background:${colorOfE(e)}"></span>`).join('')}${[...new Set(fevs.map(f => f.emoji))].slice(0, 2).map(x => `<span class="femo">${esc(x)}</span>`).join('')}</span>`;
     html += `<button class="${cls}" data-d="${key}" aria-label="${esc(label)}">${inner}</button>`;
   }
   const tail = (7 - (first + days) % 7) % 7;
@@ -372,9 +374,122 @@ function renderActorCal() {
   $('atitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
   $('agrid').innerHTML = gridHTML(y, m, false, true, curFav);
   $('adtitle').textContent = `★ ${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
-  const ps = perfsOn(selected, curFav), runs = showsOn(selected, curFav);
-  $('adlist').innerHTML = ps.length ? ps.map(p => perfItem(p, 'day')).join('')
-    : `<li class="empty">${runs.length ? `${runs.map(s => esc(s.title)).join(', ')} 공연 기간이에요. 이날 회차는 아직 없어요.` : '이날은 등록된 일정이 없어요.'}</li>`;
+  const ps = perfsOn(selected, curFav), runs = showsOn(selected, curFav), wks = curFav ? wkOn(selected, curFav) : [];
+  $('adlist').innerHTML = wks.map(w => wkItem(w, false)).join('') + (ps.length ? ps.map(p => perfItem(p, 'day')).join('')
+    : `<li class="empty">${runs.length ? `${runs.map(s => esc(s.title)).join(', ')} 공연 기간이에요. 이날 회차는 아직 없어요.` : '이날은 등록된 일정이 없어요.'}</li>`);
+  renderWeek();
+}
+
+/* ================= weekly events (AI + Google Search) ================= */
+let wkOff = 0, wkBusy = false, notesReady = false;
+const wkAuto = new Set();
+const keyD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const mondayOf = off => { const d = new Date(today + 'T00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 7 * off); return d; };
+const wkDocId = (fav, mon) => `wk-${fav}-${mon.replace(/-/g, '')}`;
+function wkItems(fav) {
+  const out = [];
+  for (const [id, n] of Object.entries(aiNotes)) if (id.startsWith(`wk-${fav}-`) && Array.isArray(n.items)) n.items.forEach((x, i) => out.push({...x, doc: id, idx: i}));
+  return out;
+}
+const wkOn = (d, fav) => wkItems(fav).filter(x => x.date === d).sort((a, b) => S(a.time).localeCompare(S(b.time)));
+const okUrl = u => /^https?:\/\/[^\s"'<>]+$/.test(S(u)) ? S(u) : '';
+function wkItem(w, showDate) {
+  const when = showDate ? `${md(w.date)}<small>${wdOf(w.date)}요일${w.time ? ' ' + esc(w.time) : ''}</small>` : esc(w.time || '종일');
+  return `<li class="item wki"><div class="when">${when}</div><div><div class="t">✨ ${esc(w.title)}</div>` +
+    `${w.show ? `<div class="meta"><span>${esc(w.show)}</span></div>` : ''}${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
+    `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">출처 보기 ↗</a>` : ''}</div>` +
+    `<button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></li>`;
+}
+function renderWeek() {
+  if (!$('wklist')) return;
+  const fv = favOf(curFav), mon = mondayOf(wkOff), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+  const a = keyD(mon), b = keyD(sun);
+  $('wklabel').textContent = `${wkOff === 0 ? '이번 주 · ' : wkOff === 1 ? '다음 주 · ' : wkOff === -1 ? '지난주 · ' : ''}${md(a)} – ${md(b)}`;
+  const n = fv ? aiNotes[wkDocId(fv.id, a)] : null;
+  const items = fv ? wkItems(fv.id).filter(x => x.date >= a && x.date <= b).sort((x, y) => (x.date + S(x.time)).localeCompare(y.date + S(y.time))) : [];
+  $('wklist').innerHTML = !fv ? '<li class="empty">먼저 애정배우를 골라 주세요.</li>'
+    : wkBusy ? '<li class="empty">AI가 구글에서 찾는 중이에요… 20~40초쯤 걸려요.</li>'
+    : items.length ? items.map(w => wkItem(w, true)).join('')
+    : `<li class="empty">${n ? '이 주에 찾은 이벤트가 없어요.' : '아직 안 찾아봤어요. ‘AI로 찾기’를 눌러 보세요.'}</li>`;
+  $('wkgo').disabled = wkBusy || !fv;
+  $('wkgo').textContent = n ? '✨ 다시 찾기' : '✨ AI로 찾기';
+  $('wkmeta').textContent = n?.at ? `${new Date(n.at).getMonth() + 1}.${new Date(n.at).getDate()} 찾음${n.sources?.length ? ` · 출처 ${n.sources.length}곳` : ''}` : '';
+  const html = S(n?.sug);
+  if (html) {
+    if ($('wksug').dataset.h !== html) { $('wksug').dataset.h = html; $('wksug').innerHTML = ''; const f = document.createElement('iframe'); f.className = 'wksugf'; f.title = 'Google 검색 추천'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.srcdoc = html; $('wksug').append(f); }
+  } else { $('wksug').innerHTML = ''; $('wksug').dataset.h = ''; }
+}
+const gModels = {};
+function gModelAt(i) {
+  if (!gModels[i]) { const ai = getAI(app, {backend: new GoogleAIBackend()}); gModels[i] = getGenerativeModel(ai, {model: MODELS[i], tools: [{googleSearch: {}}]}); }
+  return gModels[i];
+}
+async function aiSearch(prompt) {
+  let lastErr;
+  for (let i = aiIdx; i < MODELS.length; i++) {
+    try {
+      const r = await gModelAt(i).generateContent(prompt);
+      const c = r.response.candidates?.[0] || {};
+      let t = ''; try { t = r.response.text(); } catch (e) {}
+      if (!t.trim()) throw {code: 'empty'};
+      return {text: t, meta: c.groundingMetadata || {}};
+    } catch (e) {
+      lastErr = e;
+      if (!/404|not.?found|limit|quota|429|free.?tier|not supported|unavailable|503/i.test(String(e?.message || ''))) break;
+    }
+  }
+  throw lastErr;
+}
+function parseItems(t, a, b) {
+  const i = t.indexOf('['), j = t.lastIndexOf(']');
+  if (i < 0 || j <= i) return [];
+  let arr; try { arr = JSON.parse(t.slice(i, j + 1)); } catch (e) { return []; }
+  if (!Array.isArray(arr)) return [];
+  return arr.map(x => ({date: S(x?.date).trim(), time: S(x?.time).trim(), show: S(x?.show).trim().slice(0, 30), title: S(x?.title).trim().slice(0, 40), detail: S(x?.detail).trim().slice(0, 160), url: okUrl(x?.url)}))
+    .filter(x => isDate(x.date) && x.date >= a && x.date <= b && x.title)
+    .map(x => ({...x, time: /^\d{1,2}:\d{2}$/.test(x.time) ? x.time.padStart(5, '0') : ''})).slice(0, 20);
+}
+async function runWeek() {
+  const fv = favOf(curFav); if (!fv || wkBusy || !me) return;
+  const mon = mondayOf(wkOff), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+  const a = keyD(mon), b = keyD(sun), id = wkDocId(fv.id, a);
+  wkBusy = true; $('wkerr').textContent = ''; renderWeek();
+  const sh = shows.filter(s => s.actor === fv.id && s.start <= b && s.end >= a);
+  const ps = perfs.filter(p => p.actor === fv.id && p.date >= a && p.date <= b).sort(byTime);
+  const prompt = `오늘은 ${today}이에요. 한국 뮤지컬·연극 배우 "${fv.name}"의 ${a}(월) ~ ${b}(일) 일주일 동안의 이벤트를 구글에서 찾아 주세요.\n\n` +
+    `이 배우가 이 주에 출연하는 작품:\n${sh.length ? sh.map(s => `- ${s.title}${s.role ? ` (${s.role})` : ''}${s.place ? `, ${s.place}` : ''}, 공연기간 ${s.start}~${s.end}`).join('\n') : '- (등록된 작품 없음)'}\n` +
+    `${ps.length ? `이 주 출연 회차: ${ps.map(p => `${p.date} ${p.time} ${perfTitle(p)}`).join(', ')}\n` : ''}\n` +
+    `찾을 것:\n1) 위 작품의 이 주 회차별 이벤트 — 스페셜 커튼콜, 관객과의 대화(관객과의 대화/GV), 포토카드·엽서 등 증정 이벤트, 싱어롱, 마티네·막공 이벤트, 할인 이벤트 등\n2) 이 배우의 이 주 다른 일정 — 방송·라디오 출연, 인터뷰 공개, 팬미팅, 콘서트, 티켓 오픈\n\n` +
+    `작품 공식 SNS·공식 홈페이지, NOL 티켓(인터파크), 예스24 티켓, 멜론티켓, 플레이DB 공지를 우선 확인하세요. 확실히 확인된 것만 넣고, 추측은 넣지 마세요. 날짜가 ${a}~${b} 밖이면 넣지 마세요.\n\n` +
+    `답은 JSON 배열만, 다른 말 없이 써 주세요. 없으면 [] 만 쓰세요.\n` +
+    `[{"date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸","show":"작품 이름 또는 빈칸","title":"이벤트 이름 (짧게)","detail":"한 줄 설명 (대상 회차, 내용)","url":"확인한 출처 주소"}]`;
+  try {
+    const {text, meta} = await aiSearch(prompt);
+    const items = parseItems(text, a, b);
+    const sources = (meta.groundingChunks || []).map(c => ({title: S(c?.web?.title).slice(0, 80), uri: okUrl(c?.web?.uri)})).filter(x => x.uri).slice(0, 10);
+    const sug = S(meta.searchEntryPoint?.renderedContent).slice(0, 60000);
+    await saveNote(id, {items, sources, sug, at: Date.now()});
+    toast(items.length ? `이벤트 ${items.length}개를 찾아 달력에 넣었어요` : '이 주엔 찾은 이벤트가 없어요', false);
+    if (items.length) { const d = new Date(items[0].date + 'T00:00'); aview = new Date(d.getFullYear(), d.getMonth(), 1); }
+  } catch (err) { $('wkerr').textContent = aiErr(err); }
+  wkBusy = false; renderActorCal();
+}
+function autoWeek() {
+  const fv = favOf(curFav); if (!fv || !me || wkBusy || !notesReady || document.body.dataset.tab !== 'actor') return;
+  const a = keyD(mondayOf(0)), id = wkDocId(fv.id, a);
+  if (aiNotes[id] || wkAuto.has(id) || !navigator.onLine) return;
+  wkAuto.add(id); wkOff = 0; runWeek();
+}
+$('wkgo').addEventListener('click', runWeek);
+$('wkprev').addEventListener('click', () => { wkOff--; renderWeek(); });
+$('wknext').addEventListener('click', () => { wkOff++; renderWeek(); });
+$('wklist').addEventListener('click', wkDelClick);
+$('adlist').addEventListener('click', wkDelClick);
+async function wkDelClick(e) {
+  const b = e.target.closest('[data-wkdel]'); if (!b) return;
+  const k = b.dataset.wkdel, c = k.lastIndexOf(':'), id = k.slice(0, c), idx = +k.slice(c + 1), n = aiNotes[id];
+  if (!n || !Array.isArray(n.items)) return;
+  try { await saveNote(id, {...n, items: n.items.filter((_, i) => i !== idx)}); toast('지웠어요', false); } catch (err) { toast('지우지 못했어요', false); }
 }
 
 /* ================= friends ================= */
@@ -1060,7 +1175,7 @@ document.addEventListener('click', e => {
     return;
   }
   const fc = e.target.closest('[data-fav]');
-  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); return; }
+  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); setTimeout(autoWeek, 300); return; }
   const sc = e.target.closest('[data-show]');
   if (sc) { const s = showOf(sc.dataset.show); if (s) openShow(s); return; }
   if (e.target.closest('#favAdd')) openFav(null);
@@ -1076,6 +1191,7 @@ function setTab(t) {
   $('fab').hidden = !['mine', 'actor'].includes(t);
   $('fab').setAttribute('aria-label', t === 'actor' ? '회차 추가' : '내 일정 추가');
   if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+  if (t === 'actor') setTimeout(autoWeek, 800);
   window.scrollTo(0, 0);
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
