@@ -1,0 +1,836 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc,
+  collection, onSnapshot, writeBatch, runTransaction, getDocs, query, limit
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
+import { SEED } from './seed.js';
+
+/* ================= helpers ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const S = v => String(v ?? '');
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+const okColor = c => /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#0A6CDB';
+const okImg = s => typeof s === 'string' && (/^posters\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(s) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s));
+const WD = '일월화수목금토';
+const TYPES = [
+  {k: 'show', name: '공연', c: '#FF9500'}, {k: 'concert', name: '콘서트', c: '#5856D6'}, {k: 'fan', name: '팬미팅', c: '#FF2D55'},
+  {k: 'media', name: '방송·인터뷰', c: '#30B0C7'}, {k: 'ticket', name: '티켓팅', c: '#0A6CDB'}, {k: 'etc', name: '기타', c: '#8E8E93'}
+];
+const PALETTE = ['#FF2D55', '#0A6CDB', '#34C759', '#FF9500', '#30B0C7', '#FF3B30', '#1C1C1E', '#A2845E'];
+const EMOJIS = ['🐰', '🐻', '🐱', '🐶', '🦊', '🐼', '🐥', '🐧', '🐸', '🐹', '🦄', '🐳', '🌷', '🌻', '🍓', '🍒', '🍀', '⭐', '🌙', '☁️', '🎀', '💙', '💗', '💚', '🧸', '🎭', '🎬', '🎧'];
+const typeOf = k => TYPES.find(t => t.k === k) || TYPES[5];
+const PHOTO = {1: 6, 2: 7, 3: 1, 4: 5, 5: 11, 6: 9, 7: 3, 8: 8, 9: 10, 10: 4, 11: 2, 12: 9};
+const POS = {1: '50% 18%', 2: '50% 20%', 3: '50% 24%', 4: '50% 12%', 5: '50% 38%', 6: '50% 24%', 7: '56% 45%', 8: '30% 45%', 9: '56% 40%', 10: '50% 14%', 11: '50% 34%', 12: '50% 24%'};
+const EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const HOL = {'2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '설날 연휴', '2027-02-07': '설날', '2027-02-08': '설날 연휴', '2027-02-09': '대체공휴일',
+  '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체공휴일', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
+  '2027-07-17': '제헌절', '2027-07-19': '대체공휴일', '2027-08-15': '광복절', '2027-08-16': '대체공휴일', '2027-09-14': '추석 연휴', '2027-09-15': '추석',
+  '2027-09-16': '추석 연휴', '2027-10-03': '개천절', '2027-10-04': '대체공휴일', '2027-10-09': '한글날', '2027-10-11': '대체공휴일', '2027-12-25': '성탄절', '2027-12-27': '대체공휴일'};
+const md = k => { const d = new Date(k + 'T00:00'); return `${d.getMonth() + 1}.${d.getDate()}`; };
+const wdOf = k => WD[new Date(k + 'T00:00').getDay()];
+const newId = p => (p || 'e') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const store = {get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+
+/* ================= state ================= */
+const now = new Date(), today = ymd(now);
+let view = new Date(now.getFullYear(), now.getMonth(), 1), aview = new Date(view), smonth = new Date(view);
+let selected = today;
+let me = null, profile = null;
+let events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true};
+let friendEvents = {}, friendSubs = {}, people = {};
+let shown = new Set(TYPES.map(t => t.k));
+let showPast = false, curFav = store.get('mj-fav', '');
+let form = null, sform = null, fvform = null, lastDeleted = null, toastTimer = 0;
+let lbList = [], lbIdx = 0, delArm = false, emojiOpen = '';
+let unsubs = [];
+
+/* ================= firebase ================= */
+const configured = !String(firebaseConfig.apiKey || '').includes('여기에');
+let app, auth, db;
+if (configured) {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  try { db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})}); }
+  catch (e) { db = initializeFirestore(app, {}); }
+}
+const P = {
+  user: uid => doc(db, 'users', uid),
+  events: uid => collection(db, 'users', uid, 'events'),
+  photos: uid => collection(db, 'users', uid, 'photos'),
+  prefs: uid => doc(db, 'users', uid, 'prefs', 'main'),
+  friends: uid => collection(db, 'users', uid, 'friends'),
+  friend: (uid, o) => doc(db, 'users', uid, 'friends', o),
+  handle: h => doc(db, 'handles', h)
+};
+
+/* ================= auth UI ================= */
+let signUp = false;
+function setMode(up) {
+  signUp = up;
+  $('modeIn').setAttribute('aria-pressed', !up); $('modeUp').setAttribute('aria-pressed', up);
+  $('nickW').hidden = !up; $('aGo').textContent = up ? '가입하기' : '로그인';
+  $('aPw').autocomplete = up ? 'new-password' : 'current-password';
+  $('aErr').textContent = '';
+}
+const AUTH_ERR = {
+  'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/missing-password': '비밀번호를 입력해 주세요.',
+  'auth/weak-password': '비밀번호는 6자 이상이어야 해요.', 'auth/email-already-in-use': '이미 가입된 이메일이에요. 로그인해 주세요.',
+  'auth/invalid-credential': '이메일이나 비밀번호가 맞지 않아요.', 'auth/wrong-password': '비밀번호가 맞지 않아요.',
+  'auth/user-not-found': '가입되지 않은 이메일이에요.', 'auth/too-many-requests': '시도가 너무 많아요. 잠시 후 다시 해 주세요.',
+  'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'auth/popup-closed-by-user': '로그인 창이 닫혔어요.',
+  'auth/unauthorized-domain': '이 주소가 Firebase에 등록되지 않았어요 (README 4단계).', 'auth/operation-not-allowed': 'Firebase에서 이 로그인 방식을 켜 주세요 (README 2단계).'
+};
+const authMsg = e => AUTH_ERR[e?.code] || '로그인하지 못했어요. 잠시 후 다시 해 주세요.';
+$('modeIn').addEventListener('click', () => setMode(false));
+$('modeUp').addEventListener('click', () => setMode(true));
+$('authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!configured) return;
+  const email = $('aEmail').value.trim(), pw = $('aPw').value;
+  $('aGo').disabled = true; $('aErr').textContent = '';
+  try {
+    if (signUp) {
+      const nick = $('aNick').value.trim();
+      if (!nick) { $('aErr').textContent = '닉네임을 입력해 주세요.'; return; }
+      store.set('mj-pending-nick', nick);
+      await createUserWithEmailAndPassword(auth, email, pw);
+    } else await signInWithEmailAndPassword(auth, email, pw);
+  } catch (err) { $('aErr').textContent = authMsg(err); }
+  finally { $('aGo').disabled = false; }
+});
+$('aReset').addEventListener('click', async () => {
+  const email = $('aEmail').value.trim();
+  if (!email) { $('aErr').textContent = '이메일을 먼저 입력해 주세요.'; return; }
+  try { await sendPasswordResetEmail(auth, email); $('aErr').textContent = '비밀번호 재설정 메일을 보냈어요.'; } catch (err) { $('aErr').textContent = authMsg(err); }
+});
+$('aGoogle').addEventListener('click', async () => {
+  if (!configured) return;
+  const provider = new GoogleAuthProvider();
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  try {
+    if (standalone) await signInWithRedirect(auth, provider);
+    else await signInWithPopup(auth, provider);
+  } catch (err) {
+    if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') { try { await signInWithRedirect(auth, provider); } catch (e2) { $('aErr').textContent = authMsg(e2); } }
+    else $('aErr').textContent = authMsg(err);
+  }
+});
+
+if (!configured) {
+  $('authView').hidden = false; $('setupMsg').hidden = false;
+  for (const b of ['aGo', 'aGoogle', 'aReset']) $(b).disabled = true;
+} else {
+  getRedirectResult(auth).catch(err => { $('aErr').textContent = authMsg(err); });
+  onAuthStateChanged(auth, async user => {
+    stopAll();
+    if (!user) { me = null; $('appView').hidden = true; $('authView').hidden = false; setMode(false); return; }
+    me = user; $('authView').hidden = true; $('appView').hidden = false;
+    $('status').textContent = '불러오는 중…';
+    await ensureSeed();
+    startListeners();
+  });
+}
+
+/* ================= data listeners ================= */
+function stopAll() {
+  for (const u of unsubs) { try { u(); } catch (e) {} }
+  unsubs = [];
+  for (const f of Object.keys(friendSubs)) { try { friendSubs[f](); } catch (e) {} }
+  friendSubs = {}; friendEvents = {}; events = []; photos = []; friendDocs = []; profile = null; people = {};
+}
+async function ensureSeed() {
+  try {
+    const snap = await getDocs(query(collection(db, 'catalog_actors'), limit(1)));
+    if (!snap.empty) return;
+    const b = writeBatch(db);
+    for (const a of SEED.actors) b.set(doc(db, 'catalog_actors', a.id), {name: a.name, order: a.order});
+    for (const s of SEED.shows) { const {id, ...rest} = s; b.set(doc(db, 'catalog_shows', id), rest); }
+    for (const [id, p] of Object.entries(SEED.perfs)) b.set(doc(db, 'catalog_perfs', id), p);
+    await b.commit();
+  } catch (e) { /* 다른 사용자가 이미 넣었거나 오프라인이면 건너뛰어요 */ }
+}
+function startListeners() {
+  const uid = me.uid;
+  unsubs.push(onSnapshot(P.user(uid), {includeMetadataChanges: true}, snap => {
+    profile = snap.exists() ? {nickname: S(snap.data().nickname), handle: S(snap.data().handle)} : null;
+    renderMe();
+    if (!profile && !snap.metadata.fromCache) openProfile(true);
+    if (profile && $('psheet').classList.contains('open') && $('pcancel').hidden) $('psheet').classList.remove('open');
+  }, () => {}));
+  unsubs.push(onSnapshot(P.events(uid), {includeMetadataChanges: true}, snap => {
+    events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show)}; }).filter(e => isDate(e.date));
+    $('status').textContent = snap.metadata.hasPendingWrites ? '저장 중…' : snap.metadata.fromCache ? '오프라인 · 연결되면 저장돼요' : '저장됨';
+    render();
+  }, () => { $('status').textContent = '불러오지 못했어요'; }));
+  unsubs.push(onSnapshot(P.photos(uid), snap => {
+    photos = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), src: S(v.src), poster: !!v.poster, createdAt: Number(v.createdAt) || 0}; }).filter(p => isDate(p.date) && okImg(p.src));
+    renderMonth(); renderDay();
+  }, () => {}));
+  unsubs.push(onSnapshot(P.prefs(uid), snap => {
+    const v = snap.exists() ? snap.data() : {};
+    const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
+    const o = {}; for (const k of Object.keys(fr)) o[k] = {emoji: S(fr[k]?.emoji).slice(0, 8) || '🙂', on: fr[k]?.on !== false};
+    prefs = {friends: o, showActor: v.showActor !== false, showFriends: v.showFriends !== false};
+    render();
+  }, () => {}));
+  unsubs.push(onSnapshot(P.friends(uid), snap => {
+    friendDocs = snap.docs.map(d => ({id: d.id, status: S(d.data().status)})).filter(f => ['incoming', 'outgoing', 'accepted'].includes(f.status));
+    loadPeople(friendDocs.map(f => f.id)); syncFriendSubs(); render();
+  }, () => {}));
+  unsubs.push(onSnapshot(collection(db, 'catalog_actors'), snap => {
+    favs = snap.docs.map(d => ({id: d.id, name: S(d.data().name), order: Number(d.data().order) || 0})).filter(f => f.name).sort((a, b) => a.order - b.order);
+    render();
+  }, () => {}));
+  unsubs.push(onSnapshot(collection(db, 'catalog_shows'), snap => {
+    shows = snap.docs.map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), title: S(v.title), role: S(v.role), place: S(v.place), start: S(v.start), end: S(v.end), color: okColor(S(v.color)), posters: Array.isArray(v.posters) ? v.posters.map(S).filter(okImg) : []}; }).filter(s => s.title && isDate(s.start) && isDate(s.end));
+    render();
+  }, () => {}));
+  unsubs.push(onSnapshot(collection(db, 'catalog_perfs'), snap => {
+    perfs = snap.docs.map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), show: S(v.show), date: S(v.date), time: S(v.time), note: S(v.note),
+      cast: Array.isArray(v.cast) ? v.cast.map(c => ({role: S(c?.role).slice(0, 20), name: S(c?.name).slice(0, 20)})).filter(c => c.name) : []}; }).filter(p => isDate(p.date));
+    render();
+  }, () => {}));
+}
+
+/* ================= profile ================= */
+function renderMe() {
+  $('mechip').textContent = '👤 ' + (profile?.nickname || '내 프로필');
+  renderFriends();
+}
+function openProfile(first) {
+  if ($('psheet').classList.contains('open')) return;
+  const base = (me?.email || '').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16);
+  $('ptitle').textContent = first ? '처음 오셨네요! 프로필을 만들어 주세요' : '내 프로필';
+  $('p-nick').value = profile?.nickname || store.get('mj-pending-nick', '') || me?.displayName || '';
+  $('p-handle').value = profile?.handle || (base.length >= 3 ? base : base + 'fan');
+  $('pcancel').hidden = !!first; $('perr').textContent = '';
+  $('psheet').classList.add('open');
+}
+$('mechip').addEventListener('click', () => openProfile(false));
+$('pcancel').addEventListener('click', () => $('psheet').classList.remove('open'));
+$('plogout').addEventListener('click', async () => { $('psheet').classList.remove('open'); await signOut(auth); });
+$('pform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const nickname = $('p-nick').value.trim(), handle = $('p-handle').value.trim().toLowerCase();
+  if (!nickname) { $('perr').textContent = '닉네임을 입력해 주세요.'; return; }
+  if (!/^[a-z0-9_]{3,20}$/.test(handle)) { $('perr').textContent = '아이디는 영문 소문자, 숫자, _ 로 3~20자예요.'; return; }
+  const uid = me.uid, old = profile?.handle || '';
+  try {
+    await runTransaction(db, async tx => {
+      const h = await tx.get(P.handle(handle));
+      if (h.exists() && h.data().uid !== uid) throw {code: 'taken'};
+      if (old && old !== handle) tx.delete(P.handle(old));
+      if (!h.exists()) tx.set(P.handle(handle), {uid});
+      tx.set(P.user(uid), {nickname, handle});
+    });
+    $('psheet').classList.remove('open'); toast('프로필을 저장했어요', false);
+  } catch (err) { $('perr').textContent = err?.code === 'taken' ? '이미 누가 쓰고 있는 아이디예요.' : '저장하지 못했어요. 인터넷 연결을 확인해 주세요.'; }
+});
+
+/* ================= lookups ================= */
+const showOf = id => shows.find(s => s.id === id);
+const favOf = id => favs.find(f => f.id === id);
+const colorOfE = e => e.show && showOf(e.show) ? showOf(e.show).color : typeOf(e.type).c;
+const colorOfP = p => showOf(p.show)?.color || '#0A6CDB';
+const byTime = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
+const mineOn = d => events.filter(e => e.date === d && shown.has(e.type)).sort(byTime);
+const perfsOn = (d, fav) => perfs.filter(p => p.date === d && (!fav || p.actor === fav)).sort(byTime);
+const showsOn = (d, fav) => shows.filter(s => (!fav || s.actor === fav) && s.start <= d && d <= s.end);
+const photosOn = d => photos.filter(p => p.date === d).sort((a, b) => (b.poster ? 1 : 0) - (a.poster ? 1 : 0) || a.createdAt - b.createdAt);
+const perfTitle = p => showOf(p.show)?.title || '공연';
+const castText = p => p.cast.map(c => `${c.role} ${c.name}`.trim()).join(' · ');
+
+/* ================= render: calendar ================= */
+function renderChips() {
+  $('chips').innerHTML = TYPES.map(t => `<button class="chip" data-k="${t.k}" aria-pressed="${shown.has(t.k)}"><span class="dot" style="background:${t.c}"></span>${t.name}</button>`).join('');
+}
+function gridHTML(y, m, withMine, withActor, fav) {
+  const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+  let html = '';
+  for (let i = 0; i < first; i++) html += '<div class="blank"></div>';
+  for (let d = 1; d <= days; d++) {
+    const key = `${y}-${pad(m + 1)}-${pad(d)}`, wd = (first + d - 1) % 7, h = HOL[key];
+    const evs = withMine ? mineOn(key) : [], ps = withActor ? perfsOn(key, fav) : [], runs = withMine ? [] : showsOn(key, fav);
+    const fevs = withMine ? friendsOn(key) : [];
+    const ph = withMine ? photosOn(key)[0] : null;
+    const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel'].filter(Boolean).join(' ');
+    const label = `${m + 1}월 ${d}일${h ? ' ' + h : ''}${evs.length ? ', 내 일정 ' + evs.length + '개' : ''}${ps.length ? ', 배우 회차 ' + ps.length + '개' : ''}${fevs.length ? ', 친구 일정 ' + fevs.length + '개' : ''}`;
+    let inner = `<span class="n"><span>${d}</span>${ph ? `<img class="cph" src="${esc(ph.src)}" alt="" loading="lazy">` : ''}</span>`;
+    if (h) inner += `<span class="h">${h}</span>`;
+    for (const s of runs) {
+      const st = key === s.start || wd === 0 || d === 1, en = key === s.end || wd === 6 || d === days;
+      inner += `<span class="run${st ? ' s' : ''}${en ? ' e' : ''}" style="--c:${s.color}">${st ? esc(s.title) : '&nbsp;'}</span>`;
+    }
+    const cap = withMine ? 2 : 3;
+    inner += ps.slice(0, cap).map(p => `<span class="aev" style="--c:${colorOfP(p)}">${esc(p.time)} ${esc(perfTitle(p))}</span>`).join('');
+    inner += evs.slice(0, 2).map(e => `<span class="ev" style="--c:${colorOfE(e)}">${esc(e.title)}</span>`).join('');
+    inner += fevs.slice(0, 2).map(f => `<span class="fev">${esc(f.emoji)} ${esc(f.title)}</span>`).join('');
+    const more = Math.max(0, evs.length - 2) + Math.max(0, ps.length - cap) + Math.max(0, fevs.length - 2);
+    if (more) inner += `<span class="h" style="color:var(--muted)">+${more}</span>`;
+    inner += `<span class="dots">${ps.slice(0, 3).map(p => `<span class="dot a" style="--c:${colorOfP(p)}"></span>`).join('')}${evs.slice(0, 3).map(e => `<span class="dot" style="background:${colorOfE(e)}"></span>`).join('')}${[...new Set(fevs.map(f => f.emoji))].slice(0, 2).map(x => `<span class="femo">${esc(x)}</span>`).join('')}</span>`;
+    html += `<button class="${cls}" data-d="${key}" aria-label="${esc(label)}">${inner}</button>`;
+  }
+  const tail = (7 - (first + days) % 7) % 7;
+  for (let i = 0; i < tail; i++) html += '<div class="blank"></div>';
+  return html;
+}
+function renderMonth() {
+  const y = view.getFullYear(), m = view.getMonth();
+  $('mtitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
+  $('mimg').src = `img/p${pad(PHOTO[m + 1])}.jpg`; $('mimg').style.objectPosition = POS[m + 1]; $('mimg').alt = `${m + 1}월 사진`;
+  $('mtag').textContent = pad(m + 1);
+  $('showActor').checked = prefs.showActor; $('showFriends').checked = prefs.showFriends;
+  $('grid').innerHTML = gridHTML(y, m, true, prefs.showActor, '');
+}
+function mineItem(e, showDate) {
+  const d = new Date(e.date + 'T00:00'), sh = showOf(e.show);
+  const when = showDate ? `${d.getMonth() + 1}.${d.getDate()}<small>${WD[d.getDay()]}요일${e.time ? ' ' + esc(e.time) : ''}</small>` : (e.time ? esc(e.time) : '종일');
+  return `<li class="item"><div class="when">${when}</div><div><div class="t">${esc(e.title)}</div>` +
+    `<div class="meta"><span><span class="dot" style="background:${colorOfE(e)}"></span> ${sh ? esc(sh.title) : typeOf(e.type).name}</span>${e.place ? `<span>${esc(e.place)}</span>` : ''}</div>` +
+    (e.memo ? `<div class="memo">${esc(e.memo)}</div>` : '') +
+    `</div><button class="btn ghost" data-edit="m:${esc(e.id)}" aria-label="${esc(e.title)} 수정">수정</button></li>`;
+}
+function perfItem(p, ctx) {
+  const when = ctx === 'day' ? esc(p.time || '종일') : `${md(p.date)}<small>${wdOf(p.date)}요일${p.time ? ' ' + esc(p.time) : ''}</small>`;
+  return `<li class="item actor"><div class="when">${when}</div><div><div class="t">${esc(perfTitle(p))}${ctx === 'mine' && favOf(p.actor) ? ` · ${esc(favOf(p.actor).name)}` : ''}</div>` +
+    `<div class="meta"><span><span class="dot" style="background:${colorOfP(p)}"></span> ${esc(castText(p) || '캐스팅 미정')}</span></div>` +
+    (p.note ? `<div class="memo">${esc(p.note)}</div>` : '') +
+    `</div><button class="btn ghost" data-edit="p:${esc(p.id)}" aria-label="회차 수정">수정</button></li>`;
+}
+function renderDay() {
+  $('dtitle').textContent = `${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
+  const evs = mineOn(selected);
+  $('dlist').innerHTML = evs.length ? evs.map(e => mineItem(e, false)).join('') : '<li class="empty">이날은 내 일정이 없어요.</li>';
+  const ps = perfsOn(selected, '');
+  $('dactor').innerHTML = ps.length ? `<h4 class="ac">★ 이날 애정배우 회차</h4><ul class="list">${ps.map(p => perfItem(p, 'mine')).join('')}</ul>` : '';
+  const fl = friendsOn(selected);
+  $('dfriends').innerHTML = fl.length ? `<h4>친구 일정</h4><ul class="list">${fl.map(f => `<li class="item"><div class="when">${f.time ? esc(f.time) : '종일'}</div><div><div class="t">${esc(f.emoji)} ${esc(f.title)}</div><div class="meta"><span>${esc(f.name)}</span>${f.place ? `<span>${esc(f.place)}</span>` : ''}</div></div><span></span></li>`).join('')}</ul>` : '';
+  const phs = photosOn(selected);
+  $('pgrid').innerHTML = phs.length ? phs.map((p, i) => `<button data-ph="${i}" class="${p.poster ? 'pb' : ''}" aria-label="사진 ${i + 1} 크게 보기"><img src="${esc(p.src)}" alt="" loading="lazy"></button>`).join('')
+    : '<p class="pempty">아직 사진이 없어요. 공연 사진, 티켓, 기념품 사진을 남겨 보세요.</p>';
+}
+function renderUpcoming() {
+  const q = $('q').value.trim().toLowerCase();
+  let list = events.filter(e => e.date >= today && shown.has(e.type)).sort(byTime);
+  if (q) list = list.filter(e => [e.title, e.place, e.memo, typeOf(e.type).name].join(' ').toLowerCase().includes(q));
+  $('ulist').innerHTML = list.length ? list.slice(0, 12).map(e => mineItem(e, true)).join('') : `<li class="empty">${q ? '찾는 일정이 없어요.' : '앞으로 잡힌 내 일정이 아직 없어요.'}</li>`;
+}
+
+/* ================= render: actor ================= */
+function ensureFav() { if (!favOf(curFav)) curFav = favs[0]?.id || ''; }
+function renderActor() {
+  ensureFav();
+  const fv = favOf(curFav);
+  $('ahname').textContent = fv ? `${fv.name} 일정` : '애정배우';
+  $('favs').innerHTML = favs.map(f => `<button class="fchip" data-fav="${esc(f.id)}" aria-pressed="${f.id === curFav}">★ ${esc(f.name)}</button>`).join('') +
+    (fv ? '<button class="btn ghost" id="favEdit">이름 수정</button>' : '') + '<button class="fchip add" id="favAdd">+ 애정배우 등록</button>';
+  $('showPast').checked = showPast;
+  $('addShow').hidden = $('addActor').hidden = !fv;
+  const list = shows.filter(s => s.actor === curFav && (showPast || s.end >= today)).sort((a, b) => a.start.localeCompare(b.start));
+  $('shows').innerHTML = !fv ? '<p class="empty">먼저 애정배우를 등록해 주세요.</p>' : list.map(s => {
+    const live = s.start <= today && today <= s.end, past = s.end < today;
+    const dd = Math.round((new Date(s.start + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
+    const badge = live ? '<span class="badge">공연 중</span>' : past ? '<span class="badge off">종료</span>' : `<span class="badge soon">D-${dd}</span>`;
+    const pst = s.posters[0] ? `<img class="pst" src="${esc(s.posters[0])}" alt="">` : `<span class="pst none">${esc(s.title.slice(0, 1))}</span>`;
+    return `<button class="scard" data-show="${esc(s.id)}" style="--c:${s.color}" aria-label="${esc(s.title)} 작품 정보 수정">${pst}<div class="tx"><h3><span class="sdot"></span>${esc(s.title)}${badge}</h3><div class="d">${md(s.start)} – ${md(s.end)}</div><div class="p">${esc([s.role, s.place].filter(Boolean).join(' · '))}</div></div></button>`;
+  }).join('') + (fv ? '<button class="addcard" id="addShow2">+ 작품 추가</button>' : '');
+  if (!fv) { $('alist').innerHTML = ''; return; }
+  const all = perfs.filter(p => p.actor === curFav && (showPast || p.date >= today)).sort(byTime);
+  if (!all.length) { $('alist').innerHTML = '<p class="empty">등록된 회차가 없어요. ‘+ 회차’로 캐스팅 스케줄을 넣어 보세요.</p>'; return; }
+  const groups = {};
+  for (const p of all) (groups[p.date.slice(0, 7)] = groups[p.date.slice(0, 7)] || []).push(p);
+  $('alist').innerHTML = Object.keys(groups).sort().map(k => {
+    const [y, m] = k.split('-').map(Number);
+    return `<div class="mgroup"><h4>${EN[m - 1]}<small>${y}년 ${m}월</small></h4><ul class="list">${groups[k].map(p => perfItem(p, 'list')).join('')}</ul></div>`;
+  }).join('');
+}
+function renderActorCal() {
+  const y = aview.getFullYear(), m = aview.getMonth();
+  $('atitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
+  $('agrid').innerHTML = gridHTML(y, m, false, true, curFav);
+  $('adtitle').textContent = `★ ${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
+  const ps = perfsOn(selected, curFav), runs = showsOn(selected, curFav);
+  $('adlist').innerHTML = ps.length ? ps.map(p => perfItem(p, 'day')).join('')
+    : `<li class="empty">${runs.length ? `${runs.map(s => esc(s.title)).join(', ')} 공연 기간이에요. 이날 회차는 아직 없어요.` : '이날은 등록된 일정이 없어요.'}</li>`;
+}
+
+/* ================= friends ================= */
+const accepted = () => friendDocs.filter(f => f.status === 'accepted').map(f => f.id);
+const nameOf = id => people[id]?.nickname || '친구';
+const prefOf = id => prefs.friends[id] || {emoji: EMOJIS[Math.abs([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0)) % 12], on: true};
+async function loadPeople(ids) {
+  const need = [...new Set(ids)].filter(i => !(i in people));
+  if (!need.length) return;
+  for (const i of need) people[i] = {nickname: '', handle: ''};
+  await Promise.all(need.map(async i => {
+    try { const s = await getDoc(P.user(i)); if (s.exists()) people[i] = {nickname: S(s.data().nickname), handle: S(s.data().handle)}; } catch (e) {}
+  }));
+  renderFriends(); renderMonth(); renderDay();
+}
+function friendsOn(d) {
+  if (!prefs.showFriends) return [];
+  const out = [];
+  for (const f of accepted()) {
+    const p = prefOf(f); if (!p.on) continue;
+    for (const e of (friendEvents[f] || [])) if (e.date === d) out.push({...e, emoji: p.emoji, name: nameOf(f)});
+  }
+  return out.sort(byTime);
+}
+function syncFriendSubs() {
+  const want = new Set(accepted());
+  for (const f of Object.keys(friendSubs)) if (!want.has(f)) { try { friendSubs[f](); } catch (e) {} delete friendSubs[f]; delete friendEvents[f]; }
+  for (const f of want) if (!friendSubs[f]) {
+    friendSubs[f] = onSnapshot(P.events(f), snap => {
+      friendEvents[f] = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), time: S(v.time), title: S(v.title), place: S(v.place)}; }).filter(e => isDate(e.date) && e.title);
+      renderMonth(); renderDay(); renderFriends();
+    }, () => {});
+  }
+}
+async function savePrefs() {
+  try { await setDoc(P.prefs(me.uid), {friends: prefs.friends, showActor: prefs.showActor, showFriends: prefs.showFriends}); }
+  catch (e) { toast('설정을 저장하지 못했어요', false); }
+}
+function frow(id, actions, icon) {
+  return `<li class="item frow"><div class="when"><span class="femo-big">${icon}</span></div><div><div class="t">${esc(nameOf(id))}</div>${people[id]?.handle ? `<div class="meta"><span class="handle">@${esc(people[id].handle)}</span></div>` : ''}</div><div class="fact">${actions}</div></li>`;
+}
+function renderFriends() {
+  if (!me) return;
+  const fr = accepted();
+  $('showFriendsW').hidden = !fr.length;
+  $('fme').innerHTML = `<h3>내 계정</h3><div class="mebox"><span class="femo-big">👤</span><div><div class="t">${esc(profile?.nickname || '닉네임 없음')}</div><div class="meta">${profile?.handle ? `내 아이디 <span class="handle">@${esc(profile.handle)}</span> · 친구에게 알려 주세요` : '프로필을 만들어 주세요'}</div></div></div><div class="aiacts"><button class="btn" id="editProf">프로필 수정</button></div>`;
+  const inc = friendDocs.filter(f => f.status === 'incoming').map(f => f.id);
+  $('fin').innerHTML = inc.length ? inc.map(id => frow(id, `<button class="btn pri" data-facc="${esc(id)}">수락</button><button class="btn" data-fdrop="${esc(id)}">거절</button>`, '💌')).join('') : '<li class="empty">받은 요청이 없어요.</li>';
+  const out = friendDocs.filter(f => f.status === 'outgoing').map(f => f.id);
+  $('fout').innerHTML = out.length ? out.map(id => frow(id, `<span class="meta">수락 기다리는 중</span><button class="btn ghost" data-fdrop="${esc(id)}">취소</button>`, '✉️')).join('') : '<li class="empty">보낸 요청이 없어요.</li>';
+  $('flist').innerHTML = fr.length ? fr.map(id => {
+    const p = prefOf(id);
+    const pick = emojiOpen === id ? `<div class="egrid" role="group" aria-label="이모티콘 고르기">${EMOJIS.map(x => `<button data-femo="${esc(id)}" data-e="${x}" aria-pressed="${x === p.emoji}">${x}</button>`).join('')}</div>` : '';
+    return `<li class="item frow"><div class="when"><button class="femo-btn" data-fopen="${esc(id)}" aria-label="${esc(nameOf(id))} 이모티콘 바꾸기">${esc(p.emoji)}</button></div><div><div class="t">${esc(nameOf(id))}</div><div class="meta">달력에 ${esc(p.emoji)} 로 보여요 · 일정 ${(friendEvents[id] || []).length}개</div>${pick}</div><div class="fact"><label class="sw"><input type="checkbox" role="switch" data-fon="${esc(id)}" ${p.on ? 'checked' : ''} aria-label="${esc(nameOf(id))} 일정 보이기"></label><button class="btn ghost" data-fdrop="${esc(id)}" data-confirm="1">끊기</button></div></li>`;
+  }).join('') : '<li class="empty">아직 친구가 없어요. 친구 아이디로 요청을 보내 보세요.</li>';
+}
+$('findForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const h = $('findId').value.trim().replace(/^@/, '').toLowerCase();
+  $('findErr').textContent = '';
+  if (!/^[a-z0-9_]{3,20}$/.test(h)) { $('findErr').textContent = '아이디를 확인해 주세요.'; return; }
+  if (!profile) { openProfile(true); return; }
+  try {
+    const hs = await getDoc(P.handle(h));
+    if (!hs.exists()) { $('findErr').textContent = '그 아이디를 가진 사람이 없어요.'; return; }
+    const other = S(hs.data().uid);
+    if (other === me.uid) { $('findErr').textContent = '내 아이디예요.'; return; }
+    const cur = friendDocs.find(f => f.id === other);
+    if (cur) { $('findErr').textContent = cur.status === 'accepted' ? '이미 친구예요.' : cur.status === 'incoming' ? '그 친구가 먼저 요청을 보냈어요. 받은 요청에서 수락해 주세요.' : '이미 요청을 보냈어요.'; return; }
+    const b = writeBatch(db), at = Date.now();
+    b.set(P.friend(me.uid, other), {status: 'outgoing', at});
+    b.set(P.friend(other, me.uid), {status: 'incoming', at});
+    await b.commit();
+    $('findId').value = ''; toast('친구 요청을 보냈어요', false);
+  } catch (err) { $('findErr').textContent = '요청을 보내지 못했어요. 이미 요청이 있거나 연결이 끊겼을 수 있어요.'; }
+});
+$('v-friends').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (t.id === 'editProf') { openProfile(false); return; }
+  try {
+    if (d.facc) {
+      const b = writeBatch(db);
+      b.update(P.friend(me.uid, d.facc), {status: 'accepted'});
+      b.update(P.friend(d.facc, me.uid), {status: 'accepted'});
+      await b.commit(); toast('친구가 됐어요', false);
+    } else if (d.fdrop) {
+      if (d.confirm && d.arm !== '1') { t.dataset.arm = '1'; t.textContent = '한 번 더'; return; }
+      const b = writeBatch(db);
+      b.delete(P.friend(me.uid, d.fdrop)); b.delete(P.friend(d.fdrop, me.uid));
+      await b.commit();
+    } else if (d.fopen) { emojiOpen = emojiOpen === d.fopen ? '' : d.fopen; renderFriends(); }
+    else if (d.femo) { prefs.friends[d.femo] = {...prefOf(d.femo), emoji: d.e}; emojiOpen = ''; render(); await savePrefs(); }
+  } catch (err) { toast('처리하지 못했어요. 다시 해 주세요.', false); }
+});
+$('v-friends').addEventListener('change', async e => {
+  const id = e.target.dataset?.fon; if (!id) return;
+  prefs.friends[id] = {...prefOf(id), on: e.target.checked}; renderMonth(); renderDay(); await savePrefs();
+});
+
+/* ================= report ================= */
+const ymKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const isView = e => !!e.show || ['show', 'concert', 'fan'].includes(e.type);
+const viewsIn = ym => events.filter(e => e.date.startsWith(ym) && isView(e)).sort(byTime);
+function castOfView(e) {
+  if (!e.show) return null;
+  let m = perfs.filter(p => p.show === e.show && p.date === e.date);
+  if (e.time && m.some(p => p.time === e.time)) m = m.filter(p => p.time === e.time);
+  if (m.length === 1) return m[0].cast;
+  return null;
+}
+function renderStats() {
+  const y = smonth.getFullYear(), m = smonth.getMonth(), ym = ymKey(smonth);
+  $('smonth').textContent = `${y}년 ${m + 1}월`;
+  const counts = Array.from({length: 12}, (_, i) => viewsIn(`${y}-${pad(i + 1)}`).length), max = Math.max(1, ...counts);
+  $('ychart').innerHTML = counts.map((c, i) => `<button data-sm="${i}" aria-pressed="${i === m}" aria-label="${i + 1}월 관람 ${c}회"><span class="v">${c || ''}</span><span class="b" style="height:${c ? Math.max(6, c / max * 100) : 3}%"></span><span class="m">${i + 1}</span></button>`).join('');
+  const views = viewsIn(ym), tally = new Map(), favNames = new Set(favs.map(f => f.name));
+  let unknown = 0, partial = 0;
+  const add = (name, role) => { const t = tally.get(name) || {count: 0, roles: new Set()}; t.count++; if (role) t.roles.add(role); tally.set(name, t); };
+  for (const e of views) {
+    const cast = castOfView(e), sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
+    if (cast && cast.length) cast.forEach(c => add(c.name, c.role));
+    else if (fv) { add(fv.name, sh?.role?.replace(/ 역.*$/, '') || ''); partial++; }
+    else unknown++;
+  }
+  const rows = [...tally.entries()].map(([name, t]) => ({name, count: t.count, roles: [...t.roles]})).sort((a, b) => b.count - a.count || (favNames.has(b.name) ? 1 : 0) - (favNames.has(a.name) ? 1 : 0) || a.name.localeCompare(b.name, 'ko'));
+  if (rows.length) {
+    const pm = rows[0].count;
+    $('srank').innerHTML = rows.slice(0, 20).map(p => `<div class="rrow${favNames.has(p.name) ? ' fav' : ''}"><div class="nm">${esc(p.name)}${p.roles.length ? `<small>${esc(p.roles.join(', '))}</small>` : ''}</div><div class="tr"><i style="width:${Math.max(6, p.count / pm * 100)}%"></i></div><div class="ct">${p.count}회</div></div>`).join('');
+    $('slegend').hidden = false;
+  } else {
+    $('srank').innerHTML = `<p class="empty">${views.length ? '관람은 있는데 캐스팅을 알 수 없어요. 관람 일정을 애정배우 작품과 연결해 주세요.' : '이달엔 관람 일정이 없어요. 내 일정에서 ‘애정배우 공연 보러 가요’로 넣어 보세요.'}</p>`;
+    $('slegend').hidden = true;
+  }
+  const top = rows[0], fav = rows.find(r => favNames.has(r.name)), co = rows.filter(r => !favNames.has(r.name));
+  const lines = [];
+  if (views.length) {
+    lines.push(`이달 공연 관람 ${views.length}회예요.`);
+    if (fav) lines.push(`애정배우 ${fav.name} 배우는 ${fav.count}번 봤어요.`);
+    if (co.length) lines.push(`함께 출연한 배우 중에서는 ${co[0].name}${co[0].roles.length ? `(${co[0].roles[0]})` : ''} 배우를 ${co[0].count}번으로 가장 많이 봤어요.`);
+    if (top && rows.length > 1) lines.push(`모두 ${rows.length}명의 배우를 만났어요.`);
+    if (partial) lines.push(`회차 캐스팅을 찾지 못한 관람 ${partial}회는 애정배우만 셌어요.`);
+    if (unknown) lines.push(`작품과 연결되지 않은 관람 ${unknown}회는 세지 못했어요.`);
+  }
+  $('sins').classList.toggle('idle', !views.length);
+  $('sins').textContent = lines.length ? lines.join('\n') : '관람 일정이 있는 달을 골라 보세요.';
+  $('smeta').textContent = '내 관람 일정과 애정배우 탭의 회차 캐스팅을 맞춰서 세요.';
+}
+$('ychart').addEventListener('click', e => { const b = e.target.closest('[data-sm]'); if (!b) return; smonth = new Date(smonth.getFullYear(), +b.dataset.sm, 1); renderStats(); });
+$('sprev').addEventListener('click', () => { smonth = new Date(smonth.getFullYear(), smonth.getMonth() - 1, 1); renderStats(); });
+$('snext').addEventListener('click', () => { smonth = new Date(smonth.getFullYear(), smonth.getMonth() + 1, 1); renderStats(); });
+
+function render() { if (!me) return; renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); }
+
+/* ================= event / perf form ================= */
+function fanUI() {
+  const f = form; if (!f || f.kind !== 'mine') return;
+  $('f-favs').innerHTML = favs.map(v => `<button type="button" class="pick t" data-ffav="${esc(v.id)}" aria-pressed="${f.fav === v.id}">★ ${esc(v.name)}</button>`).join('') || '<span class="flabel">애정배우 탭에서 먼저 등록해 주세요.</span>';
+  const date = $('f-date').value;
+  let list = f.fav ? showsOn(date, f.fav) : [];
+  const running = list.length > 0;
+  if (f.fav && !running) list = shows.filter(s => s.actor === f.fav && s.end >= today);
+  $('f-showw').hidden = !f.fav;
+  $('f-showl').textContent = running ? '이날 공연 중인 작품' : '이날 공연 중인 작품이 없어요 · 다가오는 작품';
+  $('f-shows').innerHTML = list.map(s => `<button type="button" class="pick" data-fshow="${esc(s.id)}" style="--c:${s.color}" aria-pressed="${f.show === s.id}">${esc(s.title)}</button>`).join('') || '<span class="flabel">등록된 작품이 없어요.</span>';
+  const sh = showOf(f.show);
+  const times = sh ? perfs.filter(p => p.show === sh.id && p.date === date && p.time).sort(byTime) : [];
+  $('f-timew').hidden = !times.length;
+  $('f-times').innerHTML = times.map(p => `<button type="button" class="pick t" data-ftime="${esc(p.time)}" aria-pressed="${$('f-time').value === p.time}">${esc(p.time)}</button>`).join('');
+  $('f-pw').hidden = !(sh && sh.posters.length);
+  $('f-posters').innerHTML = sh ? sh.posters.map((p, i) => `<button type="button" data-fp="${i}" aria-pressed="${f.poster === p}" aria-label="포스터 ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join('') + `<button type="button" class="none" data-fp="-1" aria-pressed="${!f.poster}">안 넣기</button>` : '';
+}
+function openForm(kind, ev) {
+  const A = kind === 'perf';
+  form = {kind, ev: ev || null, fav: A ? (ev?.actor || curFav) : (ev?.fav || ''), show: ev?.show || '', poster: ''};
+  if (!A && ev) { const pp = photos.find(p => p.id === 'poster-' + ev.id); form.poster = pp ? pp.src : ''; }
+  $('ftitle').textContent = (ev ? '수정 · ' : '추가 · ') + (A ? `${favOf(form.fav)?.name || '배우'} 회차` : '내 일정');
+  $('fanbox').hidden = A; $('perfbox').hidden = !A; $('f-titlew').hidden = A; $('f-row2').hidden = A;
+  $('f-memol').textContent = A ? '메모 (첫공, 커튼콜 등)' : '메모';
+  $('f-title').value = A ? '' : (ev?.title || '');
+  $('f-date').value = ev?.date || selected;
+  $('f-time').value = ev?.time || '';
+  $('f-type').value = ev?.type || 'etc';
+  $('f-place').value = ev?.place || '';
+  $('f-memo').value = A ? (ev?.note || '') : (ev?.memo || '');
+  if (A) {
+    const opts = shows.filter(s => s.actor === form.fav);
+    $('p-show').innerHTML = opts.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('') || '<option value="">먼저 작품을 추가해 주세요</option>';
+    const run = showsOn($('f-date').value, form.fav)[0];
+    $('p-show').value = ev?.show || run?.id || opts[0]?.id || '';
+    $('p-cast').value = ev ? ev.cast.map(c => `${c.role} ${c.name}`.trim()).join('\n') : (favOf(form.fav) ? `${(showOf($('p-show').value)?.role || '').replace(/ 역.*$/, '')} ${favOf(form.fav).name}`.trim() : '');
+  }
+  $('fdel').hidden = !ev; $('ferr').textContent = '';
+  fanUI();
+  $('sheet').classList.add('open'); (A ? $('p-show') : $('f-title')).focus();
+}
+function closeForm() { $('sheet').classList.remove('open'); form = null; }
+$('fanbox').addEventListener('click', e => {
+  const f = form; if (!f) return;
+  const fv = e.target.closest('[data-ffav]'), sh = e.target.closest('[data-fshow]'), tm = e.target.closest('[data-ftime]'), pp = e.target.closest('[data-fp]');
+  if (fv) { f.fav = f.fav === fv.dataset.ffav ? '' : fv.dataset.ffav; f.show = ''; f.poster = ''; }
+  if (sh) {
+    const s = showOf(sh.dataset.fshow);
+    if (!s) return;
+    if (f.show === s.id) { f.show = ''; f.poster = ''; }
+    else {
+      f.show = s.id; f.poster = s.posters[0] || '';
+      $('f-title').value = `${s.title} 관람`; $('f-type').value = 'show'; if (s.place) $('f-place').value = s.place;
+      const ts = perfs.filter(p => p.show === s.id && p.date === $('f-date').value && p.time);
+      if (ts.length === 1) $('f-time').value = ts[0].time;
+    }
+  }
+  if (tm) $('f-time').value = tm.dataset.ftime;
+  if (pp) { const i = +pp.dataset.fp; f.poster = i >= 0 ? (showOf(f.show)?.posters[i] || '') : ''; }
+  fanUI();
+});
+$('f-date').addEventListener('change', () => { if (form?.kind === 'mine') fanUI(); });
+function parseCast(txt) {
+  return txt.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 15).map(l => {
+    const parts = l.split(/\s+/);
+    const name = parts.pop().slice(0, 20), role = parts.join(' ').slice(0, 20);
+    return {role, name};
+  }).filter(c => c.name);
+}
+function toast(msg, undo) {
+  $('tmsg').textContent = msg; $('tundo').hidden = !undo; $('toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 6000);
+}
+const failMsg = () => '저장하지 못했어요. 인터넷 연결을 확인해 주세요.';
+async function putItem(kind, ev, extra) {
+  if (kind === 'perf') { const {id, ...body} = ev; await setDoc(doc(db, 'catalog_perfs', id), body); return; }
+  const {id, ...body} = ev;
+  const b = writeBatch(db);
+  b.set(doc(P.events(me.uid), id), body);
+  if (extra?.poster !== undefined) {
+    if (extra.poster && body.show) b.set(doc(P.photos(me.uid), 'poster-' + id), {date: body.date, src: extra.poster, poster: true, createdAt: Date.now()});
+    else b.delete(doc(P.photos(me.uid), 'poster-' + id));
+  }
+  await b.commit();
+}
+async function removeItem(kind, id) {
+  if (kind === 'perf') { await deleteDoc(doc(db, 'catalog_perfs', id)); return; }
+  const b = writeBatch(db);
+  b.delete(doc(P.events(me.uid), id)); b.delete(doc(P.photos(me.uid), 'poster-' + id));
+  await b.commit();
+}
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!form) return;
+  const A = form.kind === 'perf', id = form.ev?.id || newId(A ? 'p' : 'e');
+  const date = $('f-date').value;
+  if (!date) { $('ferr').textContent = '날짜를 입력해 주세요.'; return; }
+  let ev;
+  if (A) {
+    const show = $('p-show').value;
+    if (!show) { $('ferr').textContent = '작품을 먼저 추가해 주세요.'; return; }
+    ev = {id, actor: form.fav, show, date, time: $('f-time').value, cast: parseCast($('p-cast').value), note: $('f-memo').value.trim().slice(0, 200)};
+  } else {
+    const title = $('f-title').value.trim();
+    if (!title) { $('ferr').textContent = '제목을 입력해 주세요.'; return; }
+    ev = {id, date, title: title.slice(0, 80), time: $('f-time').value, type: $('f-type').value, place: $('f-place').value.trim().slice(0, 60), memo: $('f-memo').value.trim().slice(0, 500), fav: form.show ? form.fav : '', show: form.show};
+  }
+  const wasEdit = !!form.ev, kind = form.kind, poster = form.poster;
+  try {
+    await putItem(kind, ev, A ? null : {poster});
+    selected = date; const d = new Date(date + 'T00:00'); view = new Date(d.getFullYear(), d.getMonth(), 1); aview = new Date(view);
+    closeForm(); render(); toast(wasEdit ? '수정했어요' : (poster && !A && ev.show ? '추가했어요 · 포스터도 넣었어요' : '추가했어요'), false);
+  } catch (err) { $('ferr').textContent = failMsg(); }
+});
+$('fdel').addEventListener('click', async () => {
+  if (!form?.ev) return;
+  const {kind, ev} = form;
+  try { await removeItem(kind, ev.id); lastDeleted = {kind, ev}; closeForm(); toast('삭제했어요', true); }
+  catch (err) { $('ferr').textContent = failMsg(); }
+});
+$('tundo').addEventListener('click', async () => {
+  if (!lastDeleted) return;
+  try { await putItem(lastDeleted.kind, lastDeleted.ev, null); lastDeleted = null; $('toast').classList.remove('show'); } catch (err) { toast(failMsg(), false); }
+});
+$('fcancel').addEventListener('click', closeForm);
+
+/* ================= show form ================= */
+async function shrink(file, maxSide, quality) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+async function toDataUrl(file) {
+  let url = await shrink(file, 1280, 0.8);
+  if (url.length > 800000) url = await shrink(file, 900, 0.7);
+  if (url.length > 800000) throw new Error('too big');
+  return url;
+}
+function sUI() {
+  const f = sform;
+  $('s-colors').innerHTML = PALETTE.map((c, i) => `<label><input type="radio" name="scol" value="${c}" ${f.color === c ? 'checked' : ''} aria-label="색 ${i + 1}"><span style="--c:${c}"></span></label>`).join('');
+  $('s-posters').innerHTML = f.posters.map((p, i) => `<div class="pp"><img src="${esc(p)}" alt="포스터 ${i + 1}"><button type="button" data-rmp="${i}" aria-label="포스터 ${i + 1} 빼기">✕</button></div>`).join('') +
+    (f.posters.length < 3 ? `<button type="button" class="addp" id="s-add">${f.busy ? '올리는 중…' : '+ 포스터'}</button>` : '');
+}
+function openShow(s) {
+  const used = new Set(shows.map(x => x.color));
+  sform = {id: s?.id || newId('s'), ev: s || null, color: s ? s.color : (PALETTE.find(c => !used.has(c)) || PALETTE[0]), posters: s ? [...s.posters] : [], busy: false};
+  $('stitle').textContent = s ? '작품 수정' : `작품 추가 · ${favOf(curFav)?.name || ''}`;
+  $('s-title').value = s?.title || ''; $('s-role').value = s?.role || ''; $('s-place').value = s?.place || '';
+  $('s-start').value = s?.start || selected; $('s-end').value = s?.end || '';
+  $('sdel').hidden = !s; $('sdel').dataset.arm = ''; $('sdel').textContent = '작품 삭제'; $('serr').textContent = '';
+  sUI(); $('ssheet').classList.add('open'); $('s-title').focus();
+}
+function closeShow() { $('ssheet').classList.remove('open'); sform = null; }
+$('s-colors').addEventListener('change', e => { if (sform && e.target.name === 'scol') sform.color = e.target.value; });
+$('s-posters').addEventListener('click', e => {
+  if (!sform) return;
+  const rm = e.target.closest('[data-rmp]');
+  if (rm) { sform.posters.splice(+rm.dataset.rmp, 1); sUI(); }
+  if (e.target.closest('#s-add') && !sform.busy) $('s-file').click();
+});
+$('s-file').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file || !sform) return;
+  const f = sform; f.busy = true; sUI();
+  try { f.posters.push(await shrink(file, 700, 0.75)); } catch (err) { $('serr').textContent = '포스터를 읽지 못했어요. JPG나 PNG로 해 주세요.'; }
+  f.busy = false; if (sform === f) sUI();
+});
+$('sform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = sform; if (!f) return;
+  const body = {actor: f.ev?.actor || curFav, title: $('s-title').value.trim().slice(0, 60), role: $('s-role').value.trim().slice(0, 60), place: $('s-place').value.trim().slice(0, 60), start: $('s-start').value, end: $('s-end').value, color: f.color, posters: f.posters};
+  if (!body.title || !body.start || !body.end) { $('serr').textContent = '작품 이름과 기간을 입력해 주세요.'; return; }
+  if (body.end < body.start) { $('serr').textContent = '끝나는 날이 시작하는 날보다 앞이에요.'; return; }
+  try { await setDoc(doc(db, 'catalog_shows', f.id), body); closeShow(); toast('작품을 저장했어요', false); } catch (err) { $('serr').textContent = '저장하지 못했어요. 포스터가 너무 크면 하나를 빼 보세요.'; }
+});
+$('sdel').addEventListener('click', async () => {
+  const f = sform; if (!f?.ev) return;
+  if ($('sdel').dataset.arm !== '1') { $('sdel').dataset.arm = '1'; $('sdel').textContent = '한 번 더 누르면 삭제 (회차는 남아요)'; return; }
+  try { await deleteDoc(doc(db, 'catalog_shows', f.id)); closeShow(); toast('작품을 지웠어요', false); } catch (err) { $('serr').textContent = failMsg(); }
+});
+$('scancel').addEventListener('click', closeShow);
+
+/* ================= fav form ================= */
+function openFav(f) {
+  fvform = {id: f?.id || newId('a'), ev: f || null};
+  $('fvtitle').textContent = f ? '애정배우 이름 수정' : '애정배우 등록';
+  $('fv-name').value = f?.name || ''; $('fvdel').hidden = !f; $('fvdel').dataset.arm = ''; $('fvdel').textContent = '등록 해제'; $('fverr').textContent = '';
+  $('fsheet').classList.add('open'); $('fv-name').focus();
+}
+function closeFav() { $('fsheet').classList.remove('open'); fvform = null; }
+$('fvform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = fvform; if (!f) return;
+  const name = $('fv-name').value.trim().slice(0, 30); if (!name) { $('fverr').textContent = '이름을 입력해 주세요.'; return; }
+  try { await setDoc(doc(db, 'catalog_actors', f.id), {name, order: f.ev?.order || Date.now()}); curFav = f.id; store.set('mj-fav', curFav); closeFav(); render(); }
+  catch (err) { $('fverr').textContent = failMsg(); }
+});
+$('fvdel').addEventListener('click', async () => {
+  const f = fvform; if (!f?.ev) return;
+  if ($('fvdel').dataset.arm !== '1') { $('fvdel').dataset.arm = '1'; $('fvdel').textContent = '한 번 더 누르면 해제'; return; }
+  try { await deleteDoc(doc(db, 'catalog_actors', f.id)); closeFav(); } catch (err) { $('fverr').textContent = failMsg(); }
+});
+$('fvcancel').addEventListener('click', closeFav);
+
+/* ================= global clicks & keys ================= */
+const sheets = {sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
+for (const [id, fn] of Object.entries(sheets)) $(id).addEventListener('click', e => { if (e.target === $(id)) fn(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') for (const [id, fn] of Object.entries(sheets)) if ($(id).classList.contains('open')) fn();
+  if (!$('lb').classList.contains('open')) return;
+  if (e.key === 'Escape') closeLb();
+  if (e.key === 'ArrowLeft' && lbList.length > 1) $('lbprev').click();
+  if (e.key === 'ArrowRight' && lbList.length > 1) $('lbnext').click();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-edit]');
+  if (b) {
+    const [k, id] = b.dataset.edit.split(':');
+    if (k === 'm') { const ev = events.find(x => x.id === id); if (ev) openForm('mine', ev); }
+    else { const p = perfs.find(x => x.id === id); if (p) openForm('perf', p); }
+    return;
+  }
+  const fc = e.target.closest('[data-fav]');
+  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); return; }
+  const sc = e.target.closest('[data-show]');
+  if (sc) { const s = showOf(sc.dataset.show); if (s) openShow(s); return; }
+  if (e.target.closest('#favAdd')) openFav(null);
+  if (e.target.closest('#favEdit')) openFav(favOf(curFav));
+  if (e.target.closest('#addShow2')) openShow(null);
+});
+
+/* ================= tabs & nav ================= */
+const TABS = ['mine', 'actor', 'friends', 'report'];
+function setTab(t) {
+  document.body.dataset.tab = t;
+  for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === t);
+  $('fab').hidden = !['mine', 'actor'].includes(t);
+  $('fab').setAttribute('aria-label', t === 'actor' ? '회차 추가' : '내 일정 추가');
+  if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+  window.scrollTo(0, 0);
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.includes(h) && h !== document.body.dataset.tab) setTab(h); });
+$('add').addEventListener('click', () => openForm('mine'));
+$('addActor').addEventListener('click', () => openForm('perf'));
+$('addShow').addEventListener('click', () => openShow(null));
+$('fab').addEventListener('click', () => { if (document.body.dataset.tab === 'actor') { if (favOf(curFav)) openForm('perf'); else openFav(null); } else openForm('mine'); });
+$('prev').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderMonth(); });
+$('next').addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderMonth(); });
+$('today').addEventListener('click', () => { view = new Date(now.getFullYear(), now.getMonth(), 1); selected = today; render(); });
+$('aprevm').addEventListener('click', () => { aview = new Date(aview.getFullYear(), aview.getMonth() - 1, 1); renderActorCal(); });
+$('anextm').addEventListener('click', () => { aview = new Date(aview.getFullYear(), aview.getMonth() + 1, 1); renderActorCal(); });
+$('atoday').addEventListener('click', () => { aview = new Date(now.getFullYear(), now.getMonth(), 1); selected = today; render(); });
+$('grid').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; selected = b.dataset.d; renderMonth(); renderDay(); renderActorCal(); });
+$('agrid').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; selected = b.dataset.d; renderActorCal(); renderMonth(); renderDay(); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; shown.has(k) ? shown.delete(k) : shown.add(k); renderChips(); render(); });
+$('showActor').addEventListener('change', async e => { prefs.showActor = e.target.checked; renderMonth(); await savePrefs(); });
+$('showFriends').addEventListener('change', async e => { prefs.showFriends = e.target.checked; renderMonth(); renderDay(); await savePrefs(); });
+$('showPast').addEventListener('change', e => { showPast = e.target.checked; renderActor(); });
+$('q').addEventListener('input', renderUpcoming);
+function swipe(el, onMove) {
+  let sx = 0, sy = 0;
+  el.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive: true});
+  el.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onMove(dx < 0 ? 1 : -1);
+  }, {passive: true});
+}
+swipe($('grid'), n => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); renderMonth(); });
+swipe($('agrid'), n => { aview = new Date(aview.getFullYear(), aview.getMonth() + n, 1); renderActorCal(); });
+
+/* ================= photos ================= */
+$('upbtn').addEventListener('click', () => $('upfile').click());
+$('upfile').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length || !me) return;
+  const date = selected; $('uperr').textContent = '';
+  for (let i = 0; i < files.length; i++) {
+    $('upbtn').textContent = `올리는 중 ${i + 1}/${files.length}`; $('upbtn').disabled = true;
+    try { const src = await toDataUrl(files[i]); await setDoc(doc(P.photos(me.uid), newId('ph')), {date, src, createdAt: Date.now()}); }
+    catch (err) { $('uperr').textContent = '사진을 올리지 못했어요. 다른 사진으로 해 보세요.'; }
+  }
+  $('upbtn').textContent = '+ 사진 올리기'; $('upbtn').disabled = false;
+});
+function showLb() {
+  const p = lbList[lbIdx]; if (!p) { closeLb(); return; }
+  $('lbimg').src = p.src; $('lbimg').alt = `${md(p.date)} 사진`;
+  $('lbcount').textContent = `${md(p.date)} · ${lbIdx + 1} / ${lbList.length}${p.poster ? ' · 포스터' : ''}`;
+  $('lbprev').hidden = $('lbnext').hidden = lbList.length < 2;
+  delArm = false; $('lbdel').textContent = p.poster ? '이날에서 빼기' : '삭제';
+}
+function closeLb() { $('lb').classList.remove('open'); }
+$('pgrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-ph]'); if (!b) return;
+  lbList = photosOn(selected); lbIdx = +b.dataset.ph; $('lb').classList.add('open'); showLb();
+});
+$('lbprev').addEventListener('click', () => { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; showLb(); });
+$('lbnext').addEventListener('click', () => { lbIdx = (lbIdx + 1) % lbList.length; showLb(); });
+$('lbclose').addEventListener('click', closeLb);
+$('lb').addEventListener('click', e => { if (e.target === $('lb')) closeLb(); });
+$('lbdel').addEventListener('click', async () => {
+  const p = lbList[lbIdx]; if (!p) return;
+  if (!delArm) { delArm = true; $('lbdel').textContent = '한 번 더 누르면 지워요'; return; }
+  try {
+    await deleteDoc(doc(P.photos(me.uid), p.id));
+    lbList.splice(lbIdx, 1); if (lbIdx >= lbList.length) lbIdx = lbList.length - 1;
+    if (lbList.length) showLb(); else closeLb();
+  } catch (err) { $('lbcount').textContent = '지우지 못했어요.'; }
+});
+
+/* ================= start ================= */
+$('f-type').innerHTML = TYPES.map(t => `<option value="${t.k}">${t.name}</option>`).join('');
+renderChips();
+setTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
