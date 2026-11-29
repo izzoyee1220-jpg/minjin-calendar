@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 17;
+const APP_V = 18;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -187,7 +187,7 @@ function startListeners() {
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
     const notes = {};
     for (const d of snap.docs) if (d.id !== 'main') notes[d.id] = d.data();
-    aiNotes = notes; notesReady = true; setTimeout(autoWeek, 600);
+    aiNotes = notes;
     const md0 = snap.docs.find(d => d.id === 'main');
     const v = md0 ? md0.data() : {};
     const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
@@ -380,12 +380,13 @@ function renderActorCal() {
   renderWeek();
 }
 
-/* ================= weekly events (AI + Google Search) ================= */
-let wkOff = 0, wkBusy = false, notesReady = false;
-const wkAuto = new Set();
+/* ================= weekly events (직접 입력) ================= */
+let wkOff = 0, wkEdit = null;
 const keyD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const mondayOf = off => { const d = new Date(today + 'T00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 7 * off); return d; };
+const mondayKeyOf = k => { const d = new Date(k + 'T00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return keyD(d); };
 const wkDocId = (fav, mon) => `wk-${fav}-${mon.replace(/-/g, '')}`;
+const WK_PRESETS = ['스페셜 커튼콜', '관객과의 대화', '증정 이벤트', '싱어롱', '막공', '티켓 오픈', '방송 출연', '팬미팅'];
 function wkItems(fav) {
   const out = [];
   for (const [id, n] of Object.entries(aiNotes)) if (id.startsWith(`wk-${fav}-`) && Array.isArray(n.items)) n.items.forEach((x, i) => out.push({...x, doc: id, idx: i}));
@@ -397,98 +398,78 @@ function wkItem(w, showDate) {
   const when = showDate ? `${md(w.date)}<small>${wdOf(w.date)}요일${w.time ? ' ' + esc(w.time) : ''}</small>` : esc(w.time || '종일');
   return `<li class="item wki"><div class="when">${when}</div><div><div class="t">✨ ${esc(w.title)}</div>` +
     `${w.show ? `<div class="meta"><span>${esc(w.show)}</span></div>` : ''}${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
-    `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">출처 보기 ↗</a>` : ''}</div>` +
-    `<button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></li>`;
+    `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a>` : ''}</div>` +
+    `<div class="iacts"><button class="btn ghost" data-wkedit="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 수정">수정</button><button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></div></li>`;
 }
 function renderWeek() {
   if (!$('wklist')) return;
   const fv = favOf(curFav), mon = mondayOf(wkOff), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
   const a = keyD(mon), b = keyD(sun);
   $('wklabel').textContent = `${wkOff === 0 ? '이번 주 · ' : wkOff === 1 ? '다음 주 · ' : wkOff === -1 ? '지난주 · ' : ''}${md(a)} – ${md(b)}`;
-  const n = fv ? aiNotes[wkDocId(fv.id, a)] : null;
   const items = fv ? wkItems(fv.id).filter(x => x.date >= a && x.date <= b).sort((x, y) => (x.date + S(x.time)).localeCompare(y.date + S(y.time))) : [];
   $('wklist').innerHTML = !fv ? '<li class="empty">먼저 애정배우를 골라 주세요.</li>'
-    : wkBusy ? '<li class="empty">AI가 구글에서 찾는 중이에요… 20~40초쯤 걸려요.</li>'
-    : items.length ? items.map(w => wkItem(w, true)).join('')
-    : `<li class="empty">${n ? '이 주에 찾은 이벤트가 없어요.' : '아직 안 찾아봤어요. ‘AI로 찾기’를 눌러 보세요.'}</li>`;
-  $('wkgo').disabled = wkBusy || !fv;
-  $('wkgo').textContent = n ? '✨ 다시 찾기' : '✨ AI로 찾기';
-  $('wkmeta').textContent = n?.at ? `${new Date(n.at).getMonth() + 1}.${new Date(n.at).getDate()} 찾음${n.sources?.length ? ` · 출처 ${n.sources.length}곳` : ''}` : '';
-  const html = S(n?.sug);
-  if (html) {
-    if ($('wksug').dataset.h !== html) { $('wksug').dataset.h = html; $('wksug').innerHTML = ''; const f = document.createElement('iframe'); f.className = 'wksugf'; f.title = 'Google 검색 추천'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.srcdoc = html; $('wksug').append(f); }
-  } else { $('wksug').innerHTML = ''; $('wksug').dataset.h = ''; }
+    : items.length ? items.map(w => wkItem(w, true)).join('') : '<li class="empty">이 주에 적어 둔 이벤트가 없어요.</li>';
+  $('wkadd').disabled = !fv;
 }
-const gModels = {};
-function gModelAt(i) {
-  if (!gModels[i]) { const ai = getAI(app, {backend: new GoogleAIBackend()}); gModels[i] = getGenerativeModel(ai, {model: MODELS[i], tools: [{googleSearch: {}}]}); }
-  return gModels[i];
+function openWk(item) {
+  const fv = favOf(curFav); if (!fv) return;
+  wkEdit = item || null;
+  const mon = keyD(mondayOf(wkOff));
+  const sh = shows.filter(s => s.actor === fv.id);
+  $('wk-show').innerHTML = '<option value="">작품 없음 (방송·팬미팅 등)</option>' + sh.map(s => `<option value="${esc(s.title)}">${esc(s.title)}</option>`).join('');
+  $('wkchips').innerHTML = WK_PRESETS.map(t => `<button type="button" class="chip" data-wkp="${esc(t)}">${esc(t)}</button>`).join('');
+  $('wk-title').value = item ? S(item.title) : '';
+  $('wk-date').value = item ? item.date : (wkOff === 0 && today >= mon ? today : mon);
+  $('wk-time').value = item ? S(item.time) : '';
+  const running = sh.find(s => s.start <= $('wk-date').value && $('wk-date').value <= s.end);
+  $('wk-show').value = item ? S(item.show) : (running ? running.title : '');
+  if (item && item.show && !sh.some(s => s.title === item.show)) $('wk-show').insertAdjacentHTML('beforeend', `<option value="${esc(item.show)}">${esc(item.show)}</option>`), $('wk-show').value = item.show;
+  $('wk-detail').value = item ? S(item.detail) : '';
+  $('wk-url').value = item ? S(item.url) : '';
+  $('wkerr').textContent = '';
+  $('wksave').textContent = item ? '수정 저장' : '저장';
+  $('wkform').hidden = false; $('wkadd').setAttribute('aria-expanded', 'true'); $('wkadd').hidden = true;
+  $('wk-title').focus();
 }
-async function aiSearch(prompt) {
-  let lastErr;
-  for (let i = aiIdx; i < MODELS.length; i++) {
-    try {
-      const r = await gModelAt(i).generateContent(prompt);
-      const c = r.response.candidates?.[0] || {};
-      let t = ''; try { t = r.response.text(); } catch (e) {}
-      if (!t.trim()) throw {code: 'empty'};
-      return {text: t, meta: c.groundingMetadata || {}};
-    } catch (e) {
-      lastErr = e;
-      if (!/404|not.?found|limit|quota|429|free.?tier|not supported|unavailable|503/i.test(String(e?.message || ''))) break;
-    }
-  }
-  throw lastErr;
-}
-function parseItems(t, a, b) {
-  const i = t.indexOf('['), j = t.lastIndexOf(']');
-  if (i < 0 || j <= i) return [];
-  let arr; try { arr = JSON.parse(t.slice(i, j + 1)); } catch (e) { return []; }
-  if (!Array.isArray(arr)) return [];
-  return arr.map(x => ({date: S(x?.date).trim(), time: S(x?.time).trim(), show: S(x?.show).trim().slice(0, 30), title: S(x?.title).trim().slice(0, 40), detail: S(x?.detail).trim().slice(0, 160), url: okUrl(x?.url)}))
-    .filter(x => isDate(x.date) && x.date >= a && x.date <= b && x.title)
-    .map(x => ({...x, time: /^\d{1,2}:\d{2}$/.test(x.time) ? x.time.padStart(5, '0') : ''})).slice(0, 20);
-}
-async function runWeek() {
-  const fv = favOf(curFav); if (!fv || wkBusy || !me) return;
-  const mon = mondayOf(wkOff), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
-  const a = keyD(mon), b = keyD(sun), id = wkDocId(fv.id, a);
-  wkBusy = true; $('wkerr').textContent = ''; renderWeek();
-  const sh = shows.filter(s => s.actor === fv.id && s.start <= b && s.end >= a);
-  const ps = perfs.filter(p => p.actor === fv.id && p.date >= a && p.date <= b).sort(byTime);
-  const prompt = `오늘은 ${today}이에요. 한국 뮤지컬·연극 배우 "${fv.name}"의 ${a}(월) ~ ${b}(일) 일주일 동안의 이벤트를 구글에서 찾아 주세요.\n\n` +
-    `이 배우가 이 주에 출연하는 작품:\n${sh.length ? sh.map(s => `- ${s.title}${s.role ? ` (${s.role})` : ''}${s.place ? `, ${s.place}` : ''}, 공연기간 ${s.start}~${s.end}`).join('\n') : '- (등록된 작품 없음)'}\n` +
-    `${ps.length ? `이 주 출연 회차: ${ps.map(p => `${p.date} ${p.time} ${perfTitle(p)}`).join(', ')}\n` : ''}\n` +
-    `찾을 것:\n1) 위 작품의 이 주 회차별 이벤트 — 스페셜 커튼콜, 관객과의 대화(관객과의 대화/GV), 포토카드·엽서 등 증정 이벤트, 싱어롱, 마티네·막공 이벤트, 할인 이벤트 등\n2) 이 배우의 이 주 다른 일정 — 방송·라디오 출연, 인터뷰 공개, 팬미팅, 콘서트, 티켓 오픈\n\n` +
-    `작품 공식 SNS·공식 홈페이지, NOL 티켓(인터파크), 예스24 티켓, 멜론티켓, 플레이DB 공지를 우선 확인하세요. 확실히 확인된 것만 넣고, 추측은 넣지 마세요. 날짜가 ${a}~${b} 밖이면 넣지 마세요.\n\n` +
-    `답은 JSON 배열만, 다른 말 없이 써 주세요. 없으면 [] 만 쓰세요.\n` +
-    `[{"date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸","show":"작품 이름 또는 빈칸","title":"이벤트 이름 (짧게)","detail":"한 줄 설명 (대상 회차, 내용)","url":"확인한 출처 주소"}]`;
+function closeWk() { wkEdit = null; $('wkform').hidden = true; $('wkadd').hidden = false; $('wkadd').setAttribute('aria-expanded', 'false'); }
+$('wkadd').addEventListener('click', () => openWk(null));
+$('wkcancel').addEventListener('click', closeWk);
+$('wkchips').addEventListener('click', e => { const b = e.target.closest('[data-wkp]'); if (b) { $('wk-title').value = b.dataset.wkp; $('wk-title').focus(); } });
+$('wkform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fv = favOf(curFav); if (!fv) return;
+  const it = {date: $('wk-date').value, time: $('wk-time').value, show: $('wk-show').value.slice(0, 30), title: $('wk-title').value.trim().slice(0, 40), detail: $('wk-detail').value.trim().slice(0, 160), url: okUrl($('wk-url').value.trim())};
+  if (!it.title) { $('wkerr').textContent = '이벤트 이름을 적어 주세요.'; return; }
+  if (!isDate(it.date)) { $('wkerr').textContent = '날짜를 골라 주세요.'; return; }
+  if ($('wk-url').value.trim() && !it.url) { $('wkerr').textContent = '링크는 https:// 로 시작하는 주소만 넣을 수 있어요.'; return; }
+  const id = wkDocId(fv.id, mondayKeyOf(it.date));
+  $('wksave').disabled = true;
   try {
-    const {text, meta} = await aiSearch(prompt);
-    const items = parseItems(text, a, b);
-    const sources = (meta.groundingChunks || []).map(c => ({title: S(c?.web?.title).slice(0, 80), uri: okUrl(c?.web?.uri)})).filter(x => x.uri).slice(0, 10);
-    const sug = S(meta.searchEntryPoint?.renderedContent).slice(0, 60000);
-    await saveNote(id, {items, sources, sug, at: Date.now()});
-    toast(items.length ? `이벤트 ${items.length}개를 찾아 달력에 넣었어요` : '이 주엔 찾은 이벤트가 없어요', false);
-    if (items.length) { const d = new Date(items[0].date + 'T00:00'); aview = new Date(d.getFullYear(), d.getMonth(), 1); }
-  } catch (err) { $('wkerr').textContent = aiErr(err); }
-  wkBusy = false; renderActorCal();
-}
-function autoWeek() {
-  const fv = favOf(curFav); if (!fv || !me || wkBusy || !notesReady || document.body.dataset.tab !== 'actor') return;
-  const a = keyD(mondayOf(0)), id = wkDocId(fv.id, a);
-  if (aiNotes[id] || wkAuto.has(id) || !navigator.onLine) return;
-  wkAuto.add(id); wkOff = 0; runWeek();
-}
-$('wkgo').addEventListener('click', runWeek);
+    if (wkEdit) {
+      const old = aiNotes[wkEdit.doc];
+      if (wkEdit.doc === id) await saveNote(id, {...old, items: old.items.map((x, i) => i === wkEdit.idx ? it : x), at: Date.now()});
+      else {
+        await saveNote(wkEdit.doc, {...old, items: old.items.filter((_, i) => i !== wkEdit.idx), at: Date.now()});
+        const n = aiNotes[id]; await saveNote(id, {items: [...(n?.items || []), it], at: Date.now()});
+      }
+    } else { const n = aiNotes[id]; await saveNote(id, {items: [...(Array.isArray(n?.items) ? n.items : []), it], at: Date.now()}); }
+    const d = new Date(it.date + 'T00:00');
+    wkOff = Math.round((new Date(mondayKeyOf(it.date) + 'T00:00') - mondayOf(0)) / 6048e5);
+    aview = new Date(d.getFullYear(), d.getMonth(), 1); selected = it.date;
+    toast(wkEdit ? '수정했어요' : '이벤트를 넣었어요', false);
+    closeWk(); renderActorCal();
+  } catch (err) { $('wkerr').textContent = '저장하지 못했어요. 인터넷 연결을 확인해 주세요.'; }
+  $('wksave').disabled = false;
+});
 $('wkprev').addEventListener('click', () => { wkOff--; renderWeek(); });
 $('wknext').addEventListener('click', () => { wkOff++; renderWeek(); });
-$('wklist').addEventListener('click', wkDelClick);
-$('adlist').addEventListener('click', wkDelClick);
-async function wkDelClick(e) {
-  const b = e.target.closest('[data-wkdel]'); if (!b) return;
-  const k = b.dataset.wkdel, c = k.lastIndexOf(':'), id = k.slice(0, c), idx = +k.slice(c + 1), n = aiNotes[id];
-  if (!n || !Array.isArray(n.items)) return;
+$('wklist').addEventListener('click', wkClick);
+$('adlist').addEventListener('click', wkClick);
+async function wkClick(e) {
+  const b = e.target.closest('[data-wkdel],[data-wkedit]'); if (!b) return;
+  const k = b.dataset.wkdel || b.dataset.wkedit, c = k.lastIndexOf(':'), id = k.slice(0, c), idx = +k.slice(c + 1), n = aiNotes[id];
+  if (!n || !Array.isArray(n.items) || !n.items[idx]) return;
+  if (b.dataset.wkedit) { openWk({...n.items[idx], doc: id, idx}); $('wkform').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
   try { await saveNote(id, {...n, items: n.items.filter((_, i) => i !== idx)}); toast('지웠어요', false); } catch (err) { toast('지우지 못했어요', false); }
 }
 
@@ -1175,7 +1156,7 @@ document.addEventListener('click', e => {
     return;
   }
   const fc = e.target.closest('[data-fav]');
-  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); setTimeout(autoWeek, 300); return; }
+  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); return; }
   const sc = e.target.closest('[data-show]');
   if (sc) { const s = showOf(sc.dataset.show); if (s) openShow(s); return; }
   if (e.target.closest('#favAdd')) openFav(null);
@@ -1191,7 +1172,6 @@ function setTab(t) {
   $('fab').hidden = !['mine', 'actor'].includes(t);
   $('fab').setAttribute('aria-label', t === 'actor' ? '회차 추가' : '내 일정 추가');
   if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
-  if (t === 'actor') setTimeout(autoWeek, 800);
   window.scrollTo(0, 0);
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });

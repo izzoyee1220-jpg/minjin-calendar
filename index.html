@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=17">
+<link rel="stylesheet" href="app.css?v=18">
 </head>
 <body data-tab="mine">
 
@@ -113,11 +113,19 @@
         <h3 id="wkh">✨ 주간 이벤트</h3>
         <div class="nav"><button class="btn" id="wkprev" aria-label="지난주">‹</button><span class="wklabel" id="wklabel"></span><button class="btn" id="wknext" aria-label="다음 주">›</button></div>
       </div>
-      <p class="sub">AI가 구글에서 이 주의 회차 이벤트(스페셜 커튼콜, 관객과의 대화, 증정 이벤트 등)와 방송·팬미팅 소식을 찾아 달력에 넣어 줘요. 매주 처음 들어올 때 자동으로 찾아요. 틀릴 수 있으니 출처를 꼭 확인하세요.</p>
+      <p class="sub">스페셜 커튼콜, 관객과의 대화, 증정 이벤트, 방송·팬미팅 같은 이번 주 이벤트를 적어 두면 달력에 ✨로 보여요.</p>
       <ul class="list" id="wklist"></ul>
-      <div class="wkact"><button class="btn pri" id="wkgo">✨ AI로 찾기</button><span class="wkmeta" id="wkmeta"></span></div>
-      <p class="err" id="wkerr"></p>
-      <div id="wksug"></div>
+      <div class="wkact"><button class="btn pri" id="wkadd" aria-expanded="false" aria-controls="wkform">+ 이벤트 추가</button></div>
+      <form class="wkform" id="wkform" hidden>
+        <div class="wkchips" id="wkchips" role="group" aria-label="자주 쓰는 이벤트"></div>
+        <label>이벤트 이름<input id="wk-title" maxlength="40" required placeholder="예: 스페셜 커튼콜"></label>
+        <div class="wk2"><label>날짜<input type="date" id="wk-date" required></label><label>시간 (선택)<input type="time" id="wk-time"></label></div>
+        <label>작품 (선택)<select id="wk-show"></select></label>
+        <label>내용 (선택)<input id="wk-detail" maxlength="160" placeholder="예: 20시 공연 끝나고 진행, 포토카드 증정"></label>
+        <label>링크 (선택)<input id="wk-url" type="url" maxlength="400" placeholder="공지 주소 https://..."></label>
+        <p class="err" id="wkerr"></p>
+        <div class="wkbtns"><button type="button" class="btn" id="wkcancel">취소</button><button type="submit" class="btn pri" id="wksave">저장</button></div>
+      </form>
     </section>
     <section class="acal" aria-label="애정배우 일정 달력">
       <div class="calhead">
@@ -346,6 +354,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
