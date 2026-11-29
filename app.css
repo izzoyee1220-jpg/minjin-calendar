@@ -610,3 +610,5 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
 .wkchips .chip{padding:5px 10px;font-size:12px;cursor:pointer}
 .wkbtns{display:flex;justify-content:flex-end;gap:8px}
 .wki .iacts{display:flex;flex-direction:column;align-items:flex-end}
+.wkhint{margin:-4px 0 0;font-size:11px;color:var(--muted);line-height:1.5}
+.wkper{color:var(--kh-d);font-weight:500}

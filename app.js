@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 18;
+const APP_V = 19;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -392,12 +392,15 @@ function wkItems(fav) {
   for (const [id, n] of Object.entries(aiNotes)) if (id.startsWith(`wk-${fav}-`) && Array.isArray(n.items)) n.items.forEach((x, i) => out.push({...x, doc: id, idx: i}));
   return out;
 }
-const wkOn = (d, fav) => wkItems(fav).filter(x => x.date === d).sort((a, b) => S(a.time).localeCompare(S(b.time)));
+const wkEnd = x => isDate(x.end) && x.end > x.date ? x.end : x.date;
+const wkOn = (d, fav) => wkItems(fav).filter(x => x.date <= d && d <= wkEnd(x)).sort((a, b) => S(a.time).localeCompare(S(b.time)));
 const okUrl = u => /^https?:\/\/[^\s"'<>]+$/.test(S(u)) ? S(u) : '';
 function wkItem(w, showDate) {
-  const when = showDate ? `${md(w.date)}<small>${wdOf(w.date)}요일${w.time ? ' ' + esc(w.time) : ''}</small>` : esc(w.time || '종일');
+  const multi = wkEnd(w) !== w.date;
+  const when = multi ? `${md(w.date)}<small>~ ${md(wkEnd(w))}${w.time ? ' ' + esc(w.time) : ''}</small>`
+    : showDate ? `${md(w.date)}<small>${wdOf(w.date)}요일${w.time ? ' ' + esc(w.time) : ''}</small>` : esc(w.time || '종일');
   return `<li class="item wki"><div class="when">${when}</div><div><div class="t">✨ ${esc(w.title)}</div>` +
-    `${w.show ? `<div class="meta"><span>${esc(w.show)}</span></div>` : ''}${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
+    `<div class="meta">${multi ? `<span class="wkper">기간 ${md(w.date)}(${wdOf(w.date)}) – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})</span>` : ''}${w.show ? `<span>${esc(w.show)}</span>` : ''}</div>${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
     `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a>` : ''}</div>` +
     `<div class="iacts"><button class="btn ghost" data-wkedit="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 수정">수정</button><button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></div></li>`;
 }
@@ -406,7 +409,7 @@ function renderWeek() {
   const fv = favOf(curFav), mon = mondayOf(wkOff), sun = new Date(mon); sun.setDate(sun.getDate() + 6);
   const a = keyD(mon), b = keyD(sun);
   $('wklabel').textContent = `${wkOff === 0 ? '이번 주 · ' : wkOff === 1 ? '다음 주 · ' : wkOff === -1 ? '지난주 · ' : ''}${md(a)} – ${md(b)}`;
-  const items = fv ? wkItems(fv.id).filter(x => x.date >= a && x.date <= b).sort((x, y) => (x.date + S(x.time)).localeCompare(y.date + S(y.time))) : [];
+  const items = fv ? wkItems(fv.id).filter(x => x.date <= b && wkEnd(x) >= a).sort((x, y) => (x.date + S(x.time)).localeCompare(y.date + S(y.time))) : [];
   $('wklist').innerHTML = !fv ? '<li class="empty">먼저 애정배우를 골라 주세요.</li>'
     : items.length ? items.map(w => wkItem(w, true)).join('') : '<li class="empty">이 주에 적어 둔 이벤트가 없어요.</li>';
   $('wkadd').disabled = !fv;
@@ -420,6 +423,7 @@ function openWk(item) {
   $('wkchips').innerHTML = WK_PRESETS.map(t => `<button type="button" class="chip" data-wkp="${esc(t)}">${esc(t)}</button>`).join('');
   $('wk-title').value = item ? S(item.title) : '';
   $('wk-date').value = item ? item.date : (wkOff === 0 && today >= mon ? today : mon);
+  $('wk-end').value = item && isDate(item.end) ? item.end : '';
   $('wk-time').value = item ? S(item.time) : '';
   const running = sh.find(s => s.start <= $('wk-date').value && $('wk-date').value <= s.end);
   $('wk-show').value = item ? S(item.show) : (running ? running.title : '');
@@ -438,9 +442,12 @@ $('wkchips').addEventListener('click', e => { const b = e.target.closest('[data-
 $('wkform').addEventListener('submit', async e => {
   e.preventDefault();
   const fv = favOf(curFav); if (!fv) return;
-  const it = {date: $('wk-date').value, time: $('wk-time').value, show: $('wk-show').value.slice(0, 30), title: $('wk-title').value.trim().slice(0, 40), detail: $('wk-detail').value.trim().slice(0, 160), url: okUrl($('wk-url').value.trim())};
+  const it = {date: $('wk-date').value, end: $('wk-end').value, time: $('wk-time').value, show: $('wk-show').value.slice(0, 30), title: $('wk-title').value.trim().slice(0, 40), detail: $('wk-detail').value.trim().slice(0, 160), url: okUrl($('wk-url').value.trim())};
   if (!it.title) { $('wkerr').textContent = '이벤트 이름을 적어 주세요.'; return; }
-  if (!isDate(it.date)) { $('wkerr').textContent = '날짜를 골라 주세요.'; return; }
+  if (!isDate(it.date)) { $('wkerr').textContent = '시작 날짜를 골라 주세요.'; return; }
+  if (!isDate(it.end) || it.end === it.date) it.end = '';
+  else if (it.end < it.date) { $('wkerr').textContent = '끝나는 날짜가 시작 날짜보다 빨라요.'; return; }
+  else if ((new Date(it.end) - new Date(it.date)) / 864e5 > 120) { $('wkerr').textContent = '기간은 120일까지만 넣을 수 있어요.'; return; }
   if ($('wk-url').value.trim() && !it.url) { $('wkerr').textContent = '링크는 https:// 로 시작하는 주소만 넣을 수 있어요.'; return; }
   const id = wkDocId(fv.id, mondayKeyOf(it.date));
   $('wksave').disabled = true;

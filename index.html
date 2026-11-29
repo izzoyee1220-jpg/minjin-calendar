@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body data-tab="mine">
 
@@ -119,7 +119,9 @@
       <form class="wkform" id="wkform" hidden>
         <div class="wkchips" id="wkchips" role="group" aria-label="자주 쓰는 이벤트"></div>
         <label>이벤트 이름<input id="wk-title" maxlength="40" required placeholder="예: 스페셜 커튼콜"></label>
-        <div class="wk2"><label>날짜<input type="date" id="wk-date" required></label><label>시간 (선택)<input type="time" id="wk-time"></label></div>
+        <div class="wk2"><label>시작 날짜<input type="date" id="wk-date" required></label><label>끝나는 날짜 (선택)<input type="date" id="wk-end"></label></div>
+        <p class="wkhint">하루짜리 이벤트면 끝나는 날짜는 비워 두세요. 기간 이벤트(예: 12.2~12.9 증정 이벤트)면 끝나는 날을 골라요.</p>
+        <label>시간 (선택)<input type="time" id="wk-time"></label>
         <label>작품 (선택)<select id="wk-show"></select></label>
         <label>내용 (선택)<input id="wk-detail" maxlength="160" placeholder="예: 20시 공연 끝나고 진행, 포토카드 증정"></label>
         <label>링크 (선택)<input id="wk-url" type="url" maxlength="400" placeholder="공지 주소 https://..."></label>
@@ -354,6 +356,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>
