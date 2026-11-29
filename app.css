@@ -612,3 +612,28 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
 .wki .iacts{display:flex;flex-direction:column;align-items:flex-end}
 .wkhint{margin:-4px 0 0;font-size:11px;color:var(--muted);line-height:1.5}
 .wkper{color:var(--kh-d);font-weight:500}
+/* ===================== CONTINUOUS BARS ===================== */
+.bars{display:flex;flex-direction:column;gap:2px;margin:2px -6px 0;align-self:stretch}
+.bar{display:block;height:18px;line-height:18px;font-size:12px;font-weight:500;padding:0 6px;color:var(--ink);background:color-mix(in srgb,var(--c) 26%,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;box-sizing:border-box}
+.bar.s{margin-left:6px;border-radius:5px 0 0 5px;box-shadow:inset 3px 0 0 var(--c)}
+.bar.e{margin-right:6px;border-radius:0 5px 5px 0}
+.bar.s.e{border-radius:5px}
+.bar.gap{background:transparent;cursor:default;pointer-events:none}
+.bar:hover{background:color-mix(in srgb,var(--c) 40%,#fff)}
+.day.hasph .bar:not(.gap){background:color-mix(in srgb,var(--c) 30%,rgba(255,255,255,.9))}
+.fhint{font-size:11px;color:var(--muted);align-self:end;line-height:1.5}
+#barsheet .barpop{max-width:420px;width:100%;gap:8px;position:relative;overflow:hidden}
+.barcolor{position:absolute;left:0;top:0;right:0;height:6px}
+#bartitle{margin:6px 0 0;font-size:19px}
+.barper{margin:0;font:400 14px var(--mono);color:var(--kh-d)}
+.barbody p{margin:4px 0;font-size:14px}
+.barbody .bm{white-space:pre-wrap;color:var(--muted)}
+#barsheet .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+@media(max-width:600px){
+ .grid{gap:2px 0}
+ .bars{margin:2px -2px 0;gap:1px;width:calc(100% + 4px)}
+ .bar{height:14px;line-height:14px;font-size:9px;padding:0 3px;font-weight:600;letter-spacing:-0.03em}
+ .bar.s{margin-left:2px}.bar.e{margin-right:2px}
+ .day.hasph .dots{margin-top:auto}
+ .day{justify-content:flex-start}
+}

@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
 </head>
 <body data-tab="mine">
 
@@ -228,6 +228,10 @@
       <label>날짜<input id="f-date" type="date" required></label>
       <label>시간<input id="f-time" type="time"></label>
     </div>
+    <div class="row" id="f-rowend">
+      <label>끝나는 날 (연속 일정일 때만)<input id="f-end" type="date"></label>
+      <span class="fhint">며칠 동안 이어지는 일정이면 끝나는 날을 골라요. 달력에 막대로 쭉 이어져요.</span>
+    </div>
     <div class="row" id="f-row2">
       <label>종류<select id="f-type"></select></label>
       <label>장소<input id="f-place" maxlength="60" placeholder="공연장 등"></label>
@@ -298,6 +302,15 @@
 </div>
 
 <!-- 극 후기 -->
+<div class="sheet" id="barsheet" role="dialog" aria-modal="true" aria-labelledby="bartitle">
+  <div class="form barpop">
+    <div class="barcolor" id="barcolor"></div>
+    <h3 id="bartitle"></h3>
+    <p class="barper" id="barper"></p>
+    <div class="barbody" id="barbody"></div>
+    <div class="btns"><button type="button" class="btn" id="barclose">닫기</button><button type="button" class="btn pri" id="baredit">수정</button></div>
+  </div>
+</div>
 <div class="sheet" id="rsheet" role="dialog" aria-modal="true" aria-labelledby="rtitle">
   <div class="form">
     <h3 id="rtitle">후기</h3>
@@ -356,6 +369,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body>
 </html>
