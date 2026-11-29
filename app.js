@@ -300,7 +300,7 @@ function renderMonth() {
 function mineItem(e, showDate) {
   const d = new Date(e.date + 'T00:00'), sh = showOf(e.show);
   const when = showDate ? `${d.getMonth() + 1}.${d.getDate()}<small>${WD[d.getDay()]}요일${e.time ? ' ' + esc(e.time) : ''}</small>` : (e.time ? esc(e.time) : '종일');
-  return `<li class="item"><div class="when">${when}</div><div><div class="t">${esc(e.title)}</div>` +
+  return `<li class="item"><div class="when">${when}</div><div><div class="t">${esc(e.title)}${isView(e) && e.date <= today ? '<span class="stamp">관람</span>' : ''}</div>` +
     `<div class="meta"><span><span class="dot" style="background:${colorOfE(e)}"></span> ${sh ? esc(sh.title) : typeOf(e.type).name}</span>${e.place ? `<span>${esc(e.place)}</span>` : ''}</div>` +
     (e.memo ? `<div class="memo">${esc(e.memo)}</div>` : '') +
     (!showDate && isView(e) && aiNotes['review-' + e.id]?.text ? `<div class="memo rv">📝 ${esc(S(aiNotes['review-' + e.id].text).slice(0, 60))}${S(aiNotes['review-' + e.id].text).length > 60 ? '…' : ''}</div>` : '') +
@@ -520,7 +520,7 @@ function renderStats() {
   const views = viewsFor(), A = analyze(views);
   const favNames = new Set(favs.map(f => f.name));
   $('kpis').innerHTML = [
-    ['관람', `${views.length}회`, per === 'month' ? '이달' : per === 'year' ? '올해' : '지금까지'],
+    ['모은 티켓', `${views.length}장`, per === 'month' ? '이달' : per === 'year' ? '올해' : '지금까지'],
     ['쓴 돈', won(A.money), views.length ? `1회 평균 ${won(Math.round(A.money / views.length))}` : ''],
     ['평균 만족도', A.rated ? '★ ' + A.avg.toFixed(1) : '–', A.rated ? `${A.rated}회 평가` : '별을 매겨 보세요'],
     ['만난 배우', `${A.people.length}명`, '']
