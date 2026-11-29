@@ -15,9 +15,9 @@ export const SEED = {
   actors: [{id: 'joominjin', name: '주민진', order: 1}],
   shows: [
     {id: 'mbutterfly', actor: 'joominjin', title: '엠. 버터플라이', role: '르네 갈리마르 역', place: '예스24스테이지 1관',
-      start: '2026-09-22', end: '2026-12-13', color: '#FF2D55', posters: ['posters/mb1.jpg', 'posters/mb2.jpg']},
+      start: '2026-09-22', end: '2026-12-13', color: '#FF2D55', posters: ['mb1.jpg', 'mb2.jpg']},
     {id: 'alanturing', actor: 'joominjin', title: '앨런 튜링', role: '앨런 튜링 역', place: '예스24아트원 1관',
-      start: '2026-12-16', end: '2027-03-14', color: '#0A6CDB', posters: ['posters/at1.jpg', 'posters/at2.jpg']},
+      start: '2026-12-16', end: '2027-03-14', color: '#0A6CDB', posters: ['at1.jpg', 'at2.jpg']},
     {id: 'secondchild', actor: 'joominjin', title: '두 번째 아이', role: '마틴 힐 역 · 2월 초부터 출연(첫 출연일 미정)', place: 'LG아트센터 서울 U+스테이지',
       start: '2027-02-01', end: '2027-03-28', color: '#34C759', posters: []}
   ],

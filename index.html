@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EEF2F8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="민진 캘린더">
+<title>주민진 캘린더</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-tab="mine">
+
+<!-- 로그인 화면 -->
+<section class="auth" id="authView" hidden>
+  <form class="card" id="authForm">
+    <h1>주민진 <em>캘린더</em></h1>
+    <p>로그인하면 내 일정, 친구, 관람 리포트를 쓸 수 있어요.</p>
+    <p class="setup" id="setupMsg" hidden>아직 Firebase 설정이 안 됐어요. js/firebase-config.js에 값을 넣어 주세요 (README 참고).</p>
+    <div class="seg" role="group" aria-label="로그인 또는 가입">
+      <button type="button" id="modeIn" aria-pressed="true">로그인</button>
+      <button type="button" id="modeUp" aria-pressed="false">가입하기</button>
+    </div>
+    <label id="nickW" hidden>닉네임<input id="aNick" maxlength="20" autocomplete="nickname" placeholder="친구에게 보일 이름"></label>
+    <label>이메일<input id="aEmail" type="email" required autocomplete="email" inputmode="email"></label>
+    <label>비밀번호<input id="aPw" type="password" required minlength="6" autocomplete="current-password" placeholder="6자 이상"></label>
+    <p class="err" id="aErr"></p>
+    <button class="btn pri" type="submit" id="aGo">로그인</button>
+    <button class="btn ghost" type="button" id="aReset">비밀번호를 잊었어요</button>
+    <div class="or">또는</div>
+    <button class="btn google" type="button" id="aGoogle">Google 계정으로 계속하기</button>
+  </form>
+</section>
+
+<!-- 앱 -->
+<div id="appView" hidden>
+<header class="top"><div class="in">
+  <h1>주민진 <em>캘린더</em></h1>
+  <div class="hd-r"><button class="me" id="mechip">👤</button><span class="status" id="status">불러오는 중…</span></div>
+</div></header>
+
+<nav class="tabs" aria-label="화면"><div class="in" role="tablist">
+  <button role="tab" data-tab="mine" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>내 일정</button>
+  <button role="tab" data-tab="actor" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>애정배우</button>
+  <button role="tab" data-tab="friends" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9.5" r="2.7"/><path d="M16.5 14.6c2.6.2 4.4 2 5 5"/></svg>친구</button>
+  <button role="tab" data-tab="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>리포트</button>
+</div></nav>
+
+<main class="wrap">
+  <!-- 내 일정 -->
+  <div id="v-mine">
+    <div class="main">
+      <figure class="photo"><img id="mimg" alt="이달의 사진"><span class="tag" id="mtag"></span></figure>
+      <section aria-label="달력">
+        <div class="calhead">
+          <h2 id="mtitle"></h2>
+          <div class="nav">
+            <button class="btn" id="prev" aria-label="이전 달">‹</button>
+            <button class="btn" id="today">오늘</button>
+            <button class="btn" id="next" aria-label="다음 달">›</button>
+          </div>
+        </div>
+        <div class="tools">
+          <div class="sws"><label class="sw"><input type="checkbox" id="showActor" role="switch"> ★ 애정배우</label><label class="sw" id="showFriendsW" hidden><input type="checkbox" id="showFriends" role="switch"> 친구 일정</label></div>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="week"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+        <div class="grid" id="grid"></div>
+      </section>
+    </div>
+    <div class="lower">
+      <section class="panel" id="dayp">
+        <h3><span id="dtitle"></span><button class="btn pri" id="add">+ 내 일정</button></h3>
+        <ul class="list" id="dlist"></ul>
+        <div id="dactor"></div>
+        <div id="dfriends"></div>
+        <div class="phead"><h4>이날의 사진</h4><button class="btn" id="upbtn">+ 사진 올리기</button><input type="file" id="upfile" accept="image/*" multiple hidden></div>
+        <div class="pgrid" id="pgrid"></div>
+        <p class="err" id="uperr"></p>
+      </section>
+      <section class="panel">
+        <h3>다가오는 내 일정</h3>
+        <input class="search" id="q" type="search" placeholder="제목, 장소, 메모로 찾기" aria-label="일정 검색">
+        <ul class="list" id="ulist"></ul>
+      </section>
+    </div>
+    <p class="note">공휴일은 우주항공청 2027년 월력요항 기준입니다.</p>
+  </div>
+
+  <!-- 애정배우 -->
+  <div id="v-actor">
+    <div class="ahead">
+      <div><h2 id="ahname">애정배우</h2><p>작품마다 색이 달라요. 작품을 누르면 기간·포스터·색을 바꿀 수 있어요. 애정배우 정보는 모든 사용자가 함께 써요.</p></div>
+      <div class="atools">
+        <label class="sw"><input type="checkbox" id="showPast" role="switch"> 지난 일정</label>
+        <button class="btn" id="addShow">+ 작품</button>
+        <button class="btn pri" id="addActor">+ 회차</button>
+      </div>
+    </div>
+    <div class="favs" id="favs"></div>
+    <div class="shows" id="shows"></div>
+    <section class="acal" aria-label="애정배우 일정 달력">
+      <div class="calhead">
+        <h2 id="atitle"></h2>
+        <div class="nav">
+          <button class="btn" id="aprevm" aria-label="이전 달">‹</button>
+          <button class="btn" id="atoday">오늘</button>
+          <button class="btn" id="anextm" aria-label="다음 달">›</button>
+        </div>
+      </div>
+      <div class="week"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+      <div class="grid" id="agrid"></div>
+    </section>
+    <div class="lower">
+      <section class="panel"><h3 id="adtitle"></h3><ul class="list" id="adlist"></ul></section>
+      <section class="panel"><h3>전체 목록</h3><div id="alist"></div></section>
+    </div>
+  </div>
+
+  <!-- 친구 -->
+  <div id="v-friends">
+    <div class="ahead"><div><h2>친구</h2><p>친구의 아이디로 요청을 보내고, 서로 수락하면 친구 일정을 내 달력에 겹쳐 볼 수 있어요. 친구가 아닌 사람은 내 일정을 볼 수 없어요.</p></div></div>
+    <div class="fgrid">
+      <section class="panel" id="fme"></section>
+      <section class="panel"><h3>친구 찾기</h3><p class="sub">친구에게 아이디를 물어보고 입력하세요.</p>
+        <form class="findrow" id="findForm"><input id="findId" placeholder="친구 아이디" autocapitalize="off" autocomplete="off" aria-label="친구 아이디"><button class="btn pri" type="submit">요청</button></form>
+        <p class="err" id="findErr"></p></section>
+      <section class="panel fwide"><h3>내 친구</h3><ul class="list" id="flist"></ul></section>
+      <section class="panel"><h3>받은 친구 요청</h3><ul class="list" id="fin"></ul></section>
+      <section class="panel"><h3>보낸 요청</h3><ul class="list" id="fout"></ul></section>
+    </div>
+  </div>
+
+  <!-- 리포트 -->
+  <div class="ai" id="v-report">
+    <section class="stats" aria-labelledby="sh">
+      <div class="shead">
+        <div><h2 id="sh">관람 리포트</h2><p class="sub">내 일정 속 공연 관람을 회차 캐스팅과 맞춰서, 달마다 누구를 몇 번 보는지 세어 줘요. 조연까지 모두 포함해요.</p></div>
+        <div class="dnav"><button class="btn" id="sprev" aria-label="이전 달">‹</button><span class="dlabel" id="smonth"></span><button class="btn" id="snext" aria-label="다음 달">›</button></div>
+      </div>
+      <div class="ychart" id="ychart" role="group" aria-label="월별 관람 횟수"></div>
+      <div class="sgrid">
+        <div>
+          <div class="rank" id="srank"></div>
+          <div class="legend" id="slegend" hidden><span><i style="background:linear-gradient(90deg,#FF8FAB,#FF2D55)"></i>애정배우</span><span><i style="background:linear-gradient(90deg,#5AC8FA,#0A6CDB)"></i>함께 출연한 배우</span></div>
+        </div>
+        <div>
+          <div class="insight" id="sins"></div>
+          <p class="outmeta" id="smeta"></p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<button class="fab" id="fab" aria-label="일정 추가">+</button>
+</div>
+
+<!-- 일정 입력 -->
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="ftitle">
+  <form class="form" id="form">
+    <h3 id="ftitle">일정 추가</h3>
+    <div class="fan" id="fanbox">
+      <div class="ttl">★ 애정배우 공연 보러 가요</div>
+      <div class="picks" id="f-favs"></div>
+      <div id="f-showw" hidden><div class="flabel" id="f-showl">이날 공연 중인 작품</div><div class="picks" id="f-shows" style="margin-top:6px"></div></div>
+      <div id="f-timew" hidden><div class="flabel">이날 회차</div><div class="picks" id="f-times" style="margin-top:6px"></div></div>
+      <div id="f-pw" hidden><div class="flabel">이날 사진에 포스터 넣기</div><div class="ppick" id="f-posters" style="margin-top:6px"></div></div>
+    </div>
+    <div id="perfbox" hidden>
+      <label>작품<select id="p-show"></select></label>
+      <label>캐스팅 (한 줄에 한 명: 역할 이름)<textarea id="p-cast" rows="4" placeholder="르네 주민진&#10;송 홍기범"></textarea></label>
+    </div>
+    <label id="f-titlew">제목<input id="f-title" maxlength="80"></label>
+    <div class="row">
+      <label>날짜<input id="f-date" type="date" required></label>
+      <label>시간<input id="f-time" type="time"></label>
+    </div>
+    <div class="row" id="f-row2">
+      <label>종류<select id="f-type"></select></label>
+      <label>장소<input id="f-place" maxlength="60" placeholder="공연장 등"></label>
+    </div>
+    <label><span id="f-memol">메모</span><textarea id="f-memo" rows="3" maxlength="500"></textarea></label>
+    <p class="err" id="ferr"></p>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="fdel" hidden>삭제</button>
+      <button type="button" class="btn" id="fcancel">취소</button>
+      <button type="submit" class="btn pri">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- 작품 입력 -->
+<div class="sheet" id="ssheet" role="dialog" aria-modal="true" aria-labelledby="stitle">
+  <form class="form" id="sform">
+    <h3 id="stitle">작품</h3>
+    <label>작품 이름<input id="s-title" required maxlength="60"></label>
+    <label>역할<input id="s-role" maxlength="60"></label>
+    <div class="row">
+      <label>시작<input id="s-start" type="date" required></label>
+      <label>끝<input id="s-end" type="date" required></label>
+    </div>
+    <label>공연장<input id="s-place" maxlength="60"></label>
+    <div><div class="flabel">색</div><div class="sw8" id="s-colors" style="margin-top:8px" role="radiogroup" aria-label="작품 색"></div></div>
+    <div><div class="flabel">포스터</div><div class="posters" id="s-posters" style="margin-top:10px"></div><input type="file" id="s-file" accept="image/*" hidden></div>
+    <p class="err" id="serr"></p>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="sdel" hidden>작품 삭제</button>
+      <button type="button" class="btn" id="scancel">취소</button>
+      <button type="submit" class="btn pri">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- 배우 등록 -->
+<div class="sheet" id="fsheet" role="dialog" aria-modal="true" aria-labelledby="fvtitle">
+  <form class="form" id="fvform">
+    <h3 id="fvtitle">애정배우 등록</h3>
+    <label>배우 이름<input id="fv-name" required maxlength="30"></label>
+    <p class="err" id="fverr"></p>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="fvdel" hidden>등록 해제</button>
+      <button type="button" class="btn" id="fvcancel">취소</button>
+      <button type="submit" class="btn pri">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- 내 프로필 -->
+<div class="sheet" id="psheet" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <form class="form prof" id="pform">
+    <h3 id="ptitle">내 프로필</h3>
+    <label>닉네임<input id="p-nick" required maxlength="20"></label>
+    <label>아이디 (친구가 나를 찾을 때 써요 · 영문 소문자, 숫자, _ 3~20자)<input id="p-handle" required maxlength="20" autocapitalize="off" autocomplete="off" pattern="[a-z0-9_]{3,20}"></label>
+    <p class="err" id="perr"></p>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="plogout">로그아웃</button>
+      <button type="button" class="btn" id="pcancel">닫기</button>
+      <button type="submit" class="btn pri">저장</button>
+    </div>
+  </form>
+</div>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="사진 보기">
+  <img id="lbimg" alt="">
+  <div class="lbcount" id="lbcount"></div>
+  <div class="lbbar">
+    <button id="lbprev" aria-label="이전 사진">‹</button>
+    <button id="lbnext" aria-label="다음 사진">›</button>
+    <button class="del" id="lbdel">삭제</button>
+    <button id="lbclose">닫기</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

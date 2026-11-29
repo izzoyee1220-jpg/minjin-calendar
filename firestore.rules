@@ -1,0 +1,53 @@
+rules_version = '2';
+// 주민진 캘린더 보안 규칙
+// - 내 일정·사진·설정은 나만 쓰고, 일정은 '서로 수락한 친구'만 읽을 수 있어요.
+// - 애정배우(catalog_*) 정보는 로그인한 사람 모두가 함께 보고 고쳐요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function friendOf(uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid);
+      return signedIn() && exists(path) && get(path).data.status == 'accepted';
+    }
+    function small() { return request.resource.size() < 1000000; }
+
+    match /handles/{handle} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && handle.matches('^[a-z0-9_]{3,20}$');
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if isMe(uid) && request.resource.data.keys().hasOnly(['nickname', 'handle']);
+      allow delete: if isMe(uid);
+
+      match /events/{id} {
+        allow read: if isMe(uid) || friendOf(uid);
+        allow write: if isMe(uid);
+      }
+      match /photos/{id} {
+        allow read: if isMe(uid);
+        allow write: if isMe(uid);
+      }
+      match /prefs/{id} {
+        allow read, write: if isMe(uid);
+      }
+      match /friends/{other} {
+        allow read: if isMe(uid) || isMe(other);
+        allow write: if isMe(uid);
+        // 친구 요청을 보낸 사람은 상대 쪽에 'incoming'만 만들 수 있어요.
+        allow create: if isMe(other) && request.resource.data.status == 'incoming';
+        // 요청을 받은 사람이 수락하면 보낸 사람 쪽을 'accepted'로 바꿔요.
+        allow update: if isMe(other) && resource.data.status == 'outgoing' && request.resource.data.status == 'accepted';
+        // 둘 중 누구든 친구 관계를 끊을 수 있어요.
+        allow delete: if isMe(other);
+      }
+    }
+
+    match /catalog_actors/{id} { allow read: if signedIn(); allow write: if signedIn(); }
+    match /catalog_shows/{id}  { allow read: if signedIn(); allow write: if signedIn() && small(); }
+    match /catalog_perfs/{id}  { allow read: if signedIn(); allow write: if signedIn(); }
+  }
+}

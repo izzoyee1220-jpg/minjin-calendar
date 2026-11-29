@@ -18,7 +18,7 @@ const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const okColor = c => /^#[0-9A-Fa-f]{6}$/.test(c) ? c : '#0A6CDB';
-const okImg = s => typeof s === 'string' && (/^posters\/[\w.-]+\.(jpg|jpeg|png|webp)$/.test(s) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s));
+const okImg = s => typeof s === 'string' && (/^[\w.-]+\.(jpg|jpeg|png|webp)$/.test(s) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s));
 const WD = '일월화수목금토';
 const TYPES = [
   {k: 'show', name: '공연', c: '#FF9500'}, {k: 'concert', name: '콘서트', c: '#5856D6'}, {k: 'fan', name: '팬미팅', c: '#FF2D55'},
@@ -285,7 +285,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
 function renderMonth() {
   const y = view.getFullYear(), m = view.getMonth();
   $('mtitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
-  $('mimg').src = `img/p${pad(PHOTO[m + 1])}.jpg`; $('mimg').style.objectPosition = POS[m + 1]; $('mimg').alt = `${m + 1}월 사진`;
+  $('mimg').src = `p${pad(PHOTO[m + 1])}.jpg`; $('mimg').style.objectPosition = POS[m + 1]; $('mimg').alt = `${m + 1}월 사진`;
   $('mtag').textContent = pad(m + 1);
   $('showActor').checked = prefs.showActor; $('showFriends').checked = prefs.showFriends;
   $('grid').innerHTML = gridHTML(y, m, true, prefs.showActor, '');
