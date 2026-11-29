@@ -701,6 +701,50 @@ $('sdel').addEventListener('click', async () => {
 });
 $('scancel').addEventListener('click', closeShow);
 
+
+/* ================= bulk import ================= */
+function parseBulk(txt) {
+  const ok = [], bad = [];
+  txt.split('\n').map(l => l.trim()).filter(Boolean).forEach((line, i) => {
+    const parts = line.split('|').map(x => x.trim());
+    const m = /^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})\s+(\d{1,2}):(\d{2})$/.exec(parts[0] || '');
+    const sh = shows.find(s => s.actor === curFav && s.title.replace(/\s/g, '') === (parts[1] || '').replace(/\s/g, ''));
+    if (!m || !sh) { bad.push(i + 1); return; }
+    const date = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`, time = `${pad(+m[4])}:${m[5]}`;
+    const cast = (parts[2] || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 15).map(x => { const p = x.split(/\s+/); const name = p.pop().slice(0, 20); return {role: p.join(' ').slice(0, 20), name}; });
+    ok.push({id: `${sh.id}-${date.replace(/-/g, '')}-${time.replace(':', '')}`.slice(0, 60), actor: curFav, show: sh.id, date, time, cast, note: (parts[3] || '').slice(0, 200)});
+  });
+  return {ok, bad};
+}
+function bulkPreview() {
+  const {ok, bad} = parseBulk($('b-text').value);
+  $('b-preview').textContent = ok.length || bad.length ? `넣을 회차 ${ok.length}개${bad.length ? ` · 못 읽은 줄 ${bad.join(', ')}번 (날짜 시간 | 작품 이름 확인)` : ''}` : '';
+  $('bgo').disabled = !ok.length;
+}
+$('bulkBtn').addEventListener('click', () => {
+  if (!favOf(curFav)) { openFav(null); return; }
+  $('b-text').value = ''; $('berr').textContent = ''; bulkPreview();
+  $('btitle').textContent = `회차 한꺼번에 넣기 · ${favOf(curFav).name}`;
+  $('bsheet').classList.add('open'); $('b-text').focus();
+});
+$('b-text').addEventListener('input', bulkPreview);
+$('bcancel').addEventListener('click', () => $('bsheet').classList.remove('open'));
+$('bsheet').addEventListener('click', e => { if (e.target === $('bsheet')) $('bsheet').classList.remove('open'); });
+$('bform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const {ok} = parseBulk($('b-text').value);
+  if (!ok.length) return;
+  try {
+    for (let i = 0; i < ok.length; i += 400) {
+      const b = writeBatch(db);
+      for (const p of ok.slice(i, i + 400)) { const {id, ...body} = p; b.set(doc(db, 'catalog_perfs', id), body); }
+      await b.commit();
+    }
+    $('bsheet').classList.remove('open'); toast(`회차 ${ok.length}개를 넣었어요`, false);
+    const d = new Date(ok[0].date + 'T00:00'); aview = new Date(d.getFullYear(), d.getMonth(), 1); renderActorCal();
+  } catch (err) { $('berr').textContent = '넣지 못했어요. 인터넷 연결을 확인해 주세요.'; }
+});
+
 /* ================= fav form ================= */
 function openFav(f) {
   fvform = {id: f?.id || newId('a'), ev: f || null};

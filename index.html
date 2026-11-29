@@ -23,7 +23,7 @@
   <form class="card" id="authForm">
     <h1>주민진 <em>캘린더</em></h1>
     <p>로그인하면 내 일정, 친구, 관람 리포트를 쓸 수 있어요.</p>
-    <p class="setup" id="setupMsg" hidden>아직 Firebase 설정이 안 됐어요. js/firebase-config.js에 값을 넣어 주세요 (README 참고).</p>
+    <p class="setup" id="setupMsg" hidden>아직 Firebase 설정이 안 됐어요. firebase-config.js에 값을 넣어 주세요 (README 참고).</p>
     <div class="seg" role="group" aria-label="로그인 또는 가입">
       <button type="button" id="modeIn" aria-pressed="true">로그인</button>
       <button type="button" id="modeUp" aria-pressed="false">가입하기</button>
@@ -100,6 +100,7 @@
       <div><h2 id="ahname">애정배우</h2><p>작품마다 색이 달라요. 작품을 누르면 기간·포스터·색을 바꿀 수 있어요. 애정배우 정보는 모든 사용자가 함께 써요.</p></div>
       <div class="atools">
         <label class="sw"><input type="checkbox" id="showPast" role="switch"> 지난 일정</label>
+        <button class="btn" id="bulkBtn">📋 한꺼번에 넣기</button>
         <button class="btn" id="addShow">+ 작품</button>
         <button class="btn pri" id="addActor">+ 회차</button>
       </div>
@@ -214,6 +215,21 @@
       <button type="button" class="btn ghost" id="sdel" hidden>작품 삭제</button>
       <button type="button" class="btn" id="scancel">취소</button>
       <button type="submit" class="btn pri">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- 한꺼번에 넣기 -->
+<div class="sheet" id="bsheet" role="dialog" aria-modal="true" aria-labelledby="btitle">
+  <form class="form" id="bform">
+    <h3 id="btitle">회차 한꺼번에 넣기</h3>
+    <p class="sub" style="margin:0">한 줄에 한 회차씩 붙여 넣어요. Claude에게 캐스팅 스케줄 이미지를 보내면 이 모양으로 만들어 줘요.</p>
+    <textarea id="b-text" rows="9" placeholder="2026-12-16 20:00 | 앨런 튜링 | 앨런 튜링 주민진, 존 그레이 조성윤 | 첫공"></textarea>
+    <p class="outmeta" id="b-preview"></p>
+    <p class="err" id="berr"></p>
+    <div class="acts">
+      <button type="button" class="btn" id="bcancel">취소</button>
+      <button type="submit" class="btn pri" id="bgo">모두 넣기</button>
     </div>
   </form>
 </div>
