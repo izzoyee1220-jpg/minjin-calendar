@@ -431,3 +431,9 @@ h1,h2,h3,h4{letter-spacing:-0.01em}
 }
 @media(max-width:600px){.day{border-right:0}.grid{gap:0}}
 .pgrid .pempty{grid-column:1/-1}
+/* white background variant */
+:root{--paper:#FFFFFF;--card:#F4F3EF;--soft:#ECEAE4;--glass:#F4F3EF;--glass2:#F4F3EF}
+.photo{background:#F4F3EF}
+.search,.findrow input,.aigrid textarea,.form input,.form select,.form textarea,.auth input,.femo-btn,.egrid{background:#fff}
+.me{background:#F4F3EF}
+.form{background:#fff}
