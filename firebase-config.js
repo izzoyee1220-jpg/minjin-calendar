@@ -7,6 +7,6 @@ export const firebaseConfig = {
   messagingSenderId: "505097228806",
   appId: "1:505097228806:web:fb8ca43b2a0033b75b2987",
   // AI 설정
-  aiModel: "gemini-4-hydrogen",
+  aiModel: "gemini-3.5-flash",
   recaptchaSiteKey: ""   // 비워 둠 (App Check 안 씀)
 };

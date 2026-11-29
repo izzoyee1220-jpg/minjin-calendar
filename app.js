@@ -805,25 +805,36 @@ $('bform').addEventListener('submit', async e => {
 
 
 /* ================= AI (Gemini via Firebase AI Logic) ================= */
-let aiModel = null;
-function model() {
-  if (!aiModel) { const ai = getAI(app, {backend: new GoogleAIBackend()}); aiModel = getGenerativeModel(ai, {model: firebaseConfig.aiModel || 'gemini-4-hydrogen'}); }
-  return aiModel;
+const MODELS = [...new Set([firebaseConfig.aiModel || 'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'])];
+let aiIdx = 0, aiCache = {};
+function modelAt(i) {
+  if (!aiCache[i]) { const ai = getAI(app, {backend: new GoogleAIBackend()}); aiCache[i] = getGenerativeModel(ai, {model: MODELS[i]}); }
+  return aiCache[i];
 }
 async function aiWrite(parts, onText) {
-  const res = await model().generateContentStream(parts);
-  let t = '';
-  for await (const c of res.stream) { try { t += c.text(); } catch (e) {} onText(t); }
-  if (!t.trim()) throw {code: 'empty'};
-  return t.trim();
+  let lastErr;
+  for (let i = aiIdx; i < MODELS.length; i++) {
+    try {
+      const res = await modelAt(i).generateContentStream(parts);
+      let t = '';
+      for await (const c of res.stream) { try { t += c.text(); } catch (e) {} onText(t); }
+      if (!t.trim()) throw {code: 'empty'};
+      aiIdx = i;
+      return t.trim();
+    } catch (e) {
+      lastErr = e;
+      const m = String(e?.message || '');
+      if (!/404|not.?found|limit|quota|429|free.?tier|not supported|unavailable|503/i.test(m)) break;
+    }
+  }
+  throw lastErr;
 }
 function aiErr(e) {
   const m = String(e?.message || e?.code || e || '');
-  const raw = ` (오류: ${m.slice(0, 120)})`;
+  const tail = m.replace(/https?:\/\/\S+/g, '').trim();
+  const raw = ` (오류: ${tail.slice(-180)})`;
   if (/quota|429|exhausted/i.test(m)) return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.' + raw;
-  if (/app.?check/i.test(m)) return 'Firebase의 App Check 설정 때문에 막혔어요.' + raw;
-  if (/not.?found|404/i.test(m)) return 'AI 모델을 찾지 못했어요.' + raw;
-  if (/api.?not.?enabled|has not been used|403|permission|disabled/i.test(m)) return 'Firebase에서 AI Logic이 아직 안 켜졌어요.' + raw;
+  if (/api.?not.?enabled|has not been used|SERVICE_DISABLED/i.test(m)) return 'Firebase에서 AI Logic이 아직 다 켜지지 않았어요.' + raw;
   return 'AI가 답하지 못했어요.' + raw;
 }
 async function saveNote(id, data) { await setDoc(doc(db, 'users', me.uid, 'prefs', id), data); }
