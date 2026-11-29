@@ -1,5 +1,5 @@
 // 앱 화면 파일을 저장해 두었다가 인터넷이 약할 때도 열리게 해요.
-const CACHE = 'mj-cal-v3';
+const CACHE = 'mj-cal-v4';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'seed.js', 'firebase-config.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   ...Array.from({length: 11}, (_, i) => `p${String(i + 1).padStart(2, '0')}.jpg`),
