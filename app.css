@@ -431,9 +431,10 @@ h1,h2,h3,h4{letter-spacing:-0.01em}
 }
 @media(max-width:600px){.day{border-right:0}.grid{gap:0}}
 .pgrid .pempty{grid-column:1/-1}
-/* white background variant */
-:root{--paper:#FFFFFF;--card:#F4F3EF;--soft:#ECEAE4;--glass:#F4F3EF;--glass2:#F4F3EF}
-.photo{background:#F4F3EF}
+/* white background variant (neutral, no yellow) */
+:root{--paper:#FFFFFF;--card:#F5F5F5;--soft:#EDEDED;--glass:#F5F5F5;--glass2:#F5F5F5;--muted:#666666;--line:rgba(0,0,0,.14)}
+html,body,body::before,.top{background:#FFFFFF}
+.photo{background:#F5F5F5}
 .search,.findrow input,.aigrid textarea,.form input,.form select,.form textarea,.auth input,.femo-btn,.egrid{background:#fff}
-.me{background:#F4F3EF}
+.me{background:#F5F5F5}
 .form{background:#fff}
