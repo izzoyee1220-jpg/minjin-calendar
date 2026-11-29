@@ -12,6 +12,13 @@ import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com
 import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
+/* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
+const APP_V = 15;
+if (!document.getElementById('v-tickets')) {
+  const k = 'mj-reload-' + APP_V;
+  try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
+}
+
 /* ================= helpers ================= */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -571,6 +578,7 @@ $('v-report').addEventListener('click', e => {
 let tord = 'new', tshow = 'all';
 const posterOfE = e => { const pp = photos.find(p => p.id === 'poster-' + e.id); if (pp) return pp.src; const sh = showOf(e.show); return sh && sh.posters[0] ? sh.posters[0] : ''; };
 function renderTickets() {
+  if (!$('tlist')) return;
   const all = events.filter(e => isView(e) && e.date <= today).sort(byTime);
   const serial = new Map(all.map((e, i) => [e.id, i + 1]));
   for (const b of document.querySelectorAll('[data-tord]')) b.setAttribute('aria-pressed', b.dataset.tord === tord);
@@ -607,7 +615,7 @@ function renderTickets() {
       `</button>`;
   }).join('');
 }
-$('v-tickets').addEventListener('click', e => {
+$('v-tickets')?.addEventListener('click', e => {
   const o = e.target.closest('[data-tord]'); if (o) { tord = o.dataset.tord; renderTickets(); return; }
   const f = e.target.closest('[data-tshow]'); if (f) { tshow = f.dataset.tshow; renderTickets(); }
 });
