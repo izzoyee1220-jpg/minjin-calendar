@@ -818,12 +818,13 @@ async function aiWrite(parts, onText) {
   return t.trim();
 }
 function aiErr(e) {
-  const m = String(e?.message || e?.code || '');
-  if (/app.?check|appcheck/i.test(m)) return 'AI 보안 설정(App Check)이 아직 안 됐어요. 설치 안내 7단계를 확인해 주세요.';
-  if (/quota|429|exhausted/i.test(m)) return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.';
-  if (/not.?found|404|model/i.test(m)) return 'AI 모델 이름이 맞지 않아요. firebase-config.js의 aiModel을 확인해 주세요.';
-  if (/api.?not.?enabled|403|permission|disabled/i.test(m)) return 'Firebase에서 AI Logic을 아직 안 켰어요. 설치 안내 7단계를 해 주세요.';
-  return 'AI가 답하지 못했어요. 잠시 후 다시 눌러 주세요.';
+  const m = String(e?.message || e?.code || e || '');
+  const raw = ` (오류: ${m.slice(0, 120)})`;
+  if (/quota|429|exhausted/i.test(m)) return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.' + raw;
+  if (/app.?check/i.test(m)) return 'Firebase의 App Check 설정 때문에 막혔어요.' + raw;
+  if (/not.?found|404/i.test(m)) return 'AI 모델을 찾지 못했어요.' + raw;
+  if (/api.?not.?enabled|has not been used|403|permission|disabled/i.test(m)) return 'Firebase에서 AI Logic이 아직 안 켜졌어요.' + raw;
+  return 'AI가 답하지 못했어요.' + raw;
 }
 async function saveNote(id, data) { await setDoc(doc(db, 'users', me.uid, 'prefs', id), data); }
 const castLine = e => { const c = castOfView(e); return c && c.length ? c.map(x => `${x.role} ${x.name}`.trim()).join(', ') : ''; };
