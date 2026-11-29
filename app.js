@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 15;
+const APP_V = 16;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -275,9 +275,9 @@ function gridHTML(y, m, withMine, withActor, fav) {
     const evs = withMine ? mineOn(key) : [], ps = withActor ? perfsOn(key, fav) : [], runs = withMine ? [] : showsOn(key, fav);
     const fevs = withMine ? friendsOn(key) : [];
     const ph = withMine ? photosOn(key)[0] : null;
-    const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel'].filter(Boolean).join(' ');
+    const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel', ph && 'hasph'].filter(Boolean).join(' ');
     const label = `${m + 1}월 ${d}일${h ? ' ' + h : ''}${evs.length ? ', 내 일정 ' + evs.length + '개' : ''}${ps.length ? ', 배우 회차 ' + ps.length + '개' : ''}${fevs.length ? ', 친구 일정 ' + fevs.length + '개' : ''}`;
-    let inner = `<span class="n"><span>${d}</span>${ph ? `<img class="cph" src="${esc(ph.src)}" alt="" loading="lazy">` : ''}</span>`;
+    let inner = `${ph ? `<img class="cbg" src="${esc(ph.src)}" alt="" loading="lazy">` : ''}<span class="n"><span>${d}</span></span>`;
     if (h) inner += `<span class="h">${h}</span>`;
     for (const s of runs) {
       const st = key === s.start || wd === 0 || d === 1, en = key === s.end || wd === 6 || d === days;

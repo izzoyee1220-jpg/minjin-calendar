@@ -566,3 +566,25 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
 .tprice{font:400 11px var(--mono);color:var(--muted);min-height:1em}
 .tadmit{font:500 8px var(--mono);letter-spacing:.22em;color:var(--kh);border:1px solid var(--kh);border-radius:99px;padding:2px 6px}
 @media(max-width:600px){.tbook{padding:16px}.tsum{grid-template-columns:repeat(2,minmax(0,1fr))}.ticket{grid-template-columns:minmax(0,1fr) 76px}.tpo{width:54px;height:76px}.tno b{font-size:17px}}
+/* ===================== BIGGER CELLS + PHOTO FILL ===================== */
+.day{position:relative;min-height:128px}
+.day>*{position:relative;z-index:1}
+.day .cbg{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;object-position:50% 25%;border-radius:10px;z-index:0}
+.day.hasph::after{content:"";position:absolute;inset:2px;border-radius:10px;z-index:0;background:linear-gradient(rgba(0,0,0,.38),rgba(0,0,0,0) 38%,rgba(0,0,0,0) 62%,rgba(0,0,0,.42));pointer-events:none}
+.day.hasph .n,.day.hasph .h{color:#fff!important;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.day.hasph .n span{color:#fff!important}
+.day.hasph.today .n span{background:var(--kh);text-shadow:none}
+.day.hasph.sel{box-shadow:inset 0 0 0 2px var(--kh)}
+.day.hasph .ev,.day.hasph .fev{background:rgba(255,255,255,.9)}
+.day.hasph .h{text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.day.hasph .dots .dot{box-shadow:0 0 0 1.5px #fff}
+@media(max-width:600px){
+ .grid{gap:2px}
+ .main>section.cal,.acal{padding-left:6px;padding-right:6px}
+ .cal>:not(.week):not(.grid),.acal>:not(.week):not(.grid){margin-left:8px;margin-right:8px}
+ .day{min-height:0;aspect-ratio:2/3;padding:4px 2px;justify-content:space-between}
+ .day .cbg,.day.hasph::after{inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);border-radius:8px}
+ .day .n{font-size:14px}
+ .day .n span{min-width:24px;height:24px}
+ .day.hasph .dots{margin-top:auto}
+}
