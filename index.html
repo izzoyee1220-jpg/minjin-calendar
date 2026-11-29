@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body data-tab="mine">
 
@@ -77,7 +77,7 @@
     </div>
     <div class="lower">
       <section class="panel" id="dayp">
-        <h3><span id="dtitle"></span><button class="btn pri" id="add">+ 내 일정</button></h3>
+        <h3><span id="dtitle"></span><span class="hbtns"><button class="btn" id="dayAi">✨ 하루 정리</button><button class="btn pri" id="add">+ 내 일정</button></span></h3>
         <ul class="list" id="dlist"></ul>
         <div id="dactor"></div>
         <div id="dfriends"></div>
@@ -162,6 +162,9 @@
           <div class="rank" id="sshows"></div>
           <h3 class="ch" style="margin-top:22px">한눈에 보기</h3>
           <div class="insight" id="sins"></div>
+          <div class="aiacts"><button class="btn pri" id="raigo">✨ AI 분석 받기</button></div>
+          <div class="out ai-out" id="raiout" hidden></div>
+          <p class="err" id="raierr"></p>
         </div>
       </div>
     </section>
@@ -259,6 +262,38 @@
   </form>
 </div>
 
+<!-- 극 후기 -->
+<div class="sheet" id="rsheet" role="dialog" aria-modal="true" aria-labelledby="rtitle">
+  <div class="form">
+    <h3 id="rtitle">후기</h3>
+    <p class="sub" id="rsub" style="margin:0"></p>
+    <label>내 후기<textarea id="r-text" rows="7" maxlength="4000" placeholder="오늘 공연 어땠어요? 좋았던 장면, 넘버, 배우 연기…"></textarea></label>
+    <div class="out ai-out idle" id="rout"></div>
+    <p class="err" id="rerr"></p>
+    <div class="acts">
+      <button type="button" class="btn" id="rcancel">닫기</button>
+      <button type="button" class="btn" id="rsave">후기만 저장</button>
+      <button type="button" class="btn pri" id="rgo">✨ AI 반응 받기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 하루 정리 -->
+<div class="sheet" id="jsheet" role="dialog" aria-modal="true" aria-labelledby="jtitle">
+  <div class="form">
+    <h3 id="jtitle">✨ 하루 정리</h3>
+    <label>오늘 하루 메모<textarea id="j-note" rows="6" maxlength="4000" placeholder="예: 오후에 공연 보고 친구랑 저녁…"></textarea></label>
+    <label class="chk" id="j-phw" hidden><input type="checkbox" id="j-ph" checked> 이날 사진도 AI에게 보여 주기</label>
+    <div class="out ai-out idle" id="jout"></div>
+    <p class="err" id="jerr"></p>
+    <div class="acts">
+      <button type="button" class="btn" id="j-close">닫기</button>
+      <button type="button" class="btn" id="j-save">메모만 저장</button>
+      <button type="button" class="btn pri" id="j-go">✨ AI로 정리하기</button>
+    </div>
+  </div>
+</div>
+
 <!-- 내 프로필 -->
 <div class="sheet" id="psheet" role="dialog" aria-modal="true" aria-labelledby="ptitle">
   <form class="form prof" id="pform">
@@ -286,6 +321,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

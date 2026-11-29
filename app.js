@@ -1,12 +1,14 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,
   GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc,
   collection, onSnapshot, writeBatch, runTransaction, getDocs, query, limit
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
 import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
@@ -50,13 +52,14 @@ let shown = new Set(TYPES.map(t => t.k));
 let showPast = false, curFav = store.get('mj-fav', '');
 let form = null, sform = null, fvform = null, lastDeleted = null, toastTimer = 0;
 let lbList = [], lbIdx = 0, delArm = false, emojiOpen = '';
-let unsubs = [];
+let unsubs = [], aiNotes = {};
 
 /* ================= firebase ================= */
 const configured = !String(firebaseConfig.apiKey || '').includes('여기에');
 let app, auth, db;
 if (configured) {
   app = initializeApp(firebaseConfig);
+  if (firebaseConfig.recaptchaSiteKey) { try { initializeAppCheck(app, {provider: new ReCaptchaV3Provider(firebaseConfig.recaptchaSiteKey), isTokenAutoRefreshEnabled: true}); } catch (e) {} }
   auth = getAuth(app);
   try { db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})}); }
   catch (e) { db = initializeFirestore(app, {}); }
@@ -174,8 +177,12 @@ function startListeners() {
     photos = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), src: S(v.src), poster: !!v.poster, createdAt: Number(v.createdAt) || 0}; }).filter(p => isDate(p.date) && okImg(p.src));
     renderMonth(); renderDay();
   }, () => {}));
-  unsubs.push(onSnapshot(P.prefs(uid), snap => {
-    const v = snap.exists() ? snap.data() : {};
+  unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
+    const notes = {};
+    for (const d of snap.docs) if (d.id !== 'main') notes[d.id] = d.data();
+    aiNotes = notes;
+    const md0 = snap.docs.find(d => d.id === 'main');
+    const v = md0 ? md0.data() : {};
     const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
     const o = {}; for (const k of Object.keys(fr)) o[k] = {emoji: S(fr[k]?.emoji).slice(0, 8) || '🙂', on: fr[k]?.on !== false};
     prefs = {friends: o, showActor: v.showActor !== false, showFriends: v.showFriends !== false};
@@ -296,7 +303,8 @@ function mineItem(e, showDate) {
   return `<li class="item"><div class="when">${when}</div><div><div class="t">${esc(e.title)}</div>` +
     `<div class="meta"><span><span class="dot" style="background:${colorOfE(e)}"></span> ${sh ? esc(sh.title) : typeOf(e.type).name}</span>${e.place ? `<span>${esc(e.place)}</span>` : ''}</div>` +
     (e.memo ? `<div class="memo">${esc(e.memo)}</div>` : '') +
-    `</div><button class="btn ghost" data-edit="m:${esc(e.id)}" aria-label="${esc(e.title)} 수정">수정</button></li>`;
+    (!showDate && isView(e) && aiNotes['review-' + e.id]?.text ? `<div class="memo rv">📝 ${esc(S(aiNotes['review-' + e.id].text).slice(0, 60))}${S(aiNotes['review-' + e.id].text).length > 60 ? '…' : ''}</div>` : '') +
+    `</div><div class="iacts">${!showDate && isView(e) ? `<button class="btn ghost" data-review="${esc(e.id)}">후기</button>` : ''}<button class="btn ghost" data-edit="m:${esc(e.id)}" aria-label="${esc(e.title)} 수정">수정</button></div></li>`;
 }
 function perfItem(p, ctx) {
   const when = ctx === 'day' ? esc(p.time || '종일') : `${md(p.date)}<small>${wdOf(p.date)}요일${p.time ? ' ' + esc(p.time) : ''}</small>`;
@@ -546,6 +554,7 @@ function renderStats() {
   }
   $('sins').classList.toggle('idle', !views.length);
   $('sins').textContent = L.length ? L.join('\n') : '관람 기록이 쌓이면 여기에 요약이 나와요. 오늘 이후 일정은 아직 안 본 거라 세지 않아요.';
+  renderAiReport();
 }
 $('ychart').addEventListener('click', e => { const b = e.target.closest('[data-sm]'); if (!b) return; smonth = new Date(smonth.getFullYear(), +b.dataset.sm, 1); per = 'month'; renderStats(); });
 $('sprev').addEventListener('click', () => { smonth = per === 'year' ? new Date(smonth.getFullYear() - 1, smonth.getMonth(), 1) : new Date(smonth.getFullYear(), smonth.getMonth() - 1, 1); renderStats(); });
@@ -794,6 +803,155 @@ $('bform').addEventListener('submit', async e => {
   } catch (err) { $('berr').textContent = '넣지 못했어요. 인터넷 연결을 확인해 주세요.'; }
 });
 
+
+/* ================= AI (Gemini via Firebase AI Logic) ================= */
+let aiModel = null;
+function model() {
+  if (!aiModel) { const ai = getAI(app, {backend: new GoogleAIBackend()}); aiModel = getGenerativeModel(ai, {model: firebaseConfig.aiModel || 'gemini-4-hydrogen'}); }
+  return aiModel;
+}
+async function aiWrite(parts, onText) {
+  const res = await model().generateContentStream(parts);
+  let t = '';
+  for await (const c of res.stream) { try { t += c.text(); } catch (e) {} onText(t); }
+  if (!t.trim()) throw {code: 'empty'};
+  return t.trim();
+}
+function aiErr(e) {
+  const m = String(e?.message || e?.code || '');
+  if (/app.?check|appcheck/i.test(m)) return 'AI 보안 설정(App Check)이 아직 안 됐어요. 설치 안내 7단계를 확인해 주세요.';
+  if (/quota|429|exhausted/i.test(m)) return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.';
+  if (/not.?found|404|model/i.test(m)) return 'AI 모델 이름이 맞지 않아요. firebase-config.js의 aiModel을 확인해 주세요.';
+  if (/api.?not.?enabled|403|permission|disabled/i.test(m)) return 'Firebase에서 AI Logic을 아직 안 켰어요. 설치 안내 7단계를 해 주세요.';
+  return 'AI가 답하지 못했어요. 잠시 후 다시 눌러 주세요.';
+}
+async function saveNote(id, data) { await setDoc(doc(db, 'users', me.uid, 'prefs', id), data); }
+const castLine = e => { const c = castOfView(e); return c && c.length ? c.map(x => `${x.role} ${x.name}`.trim()).join(', ') : ''; };
+
+/* --- 극 후기 반응 --- */
+let rv = null;
+function openReview(id) {
+  const e = events.find(x => x.id === id); if (!e) return;
+  rv = {id, busy: false};
+  const n = aiNotes['review-' + id] || {};
+  $('rtitle').textContent = `후기 · ${e.title}`;
+  $('rsub').textContent = `${md(e.date)} ${wdOf(e.date)}요일${e.time ? ' ' + e.time : ''}${castLine(e) ? ' · ' + castLine(e) : ''}`;
+  $('r-text').value = S(n.text);
+  $('rout').classList.toggle('idle', !n.reply); $('rout').textContent = n.reply ? S(n.reply) : '후기를 쓰고 ‘AI 반응 받기’를 눌러 보세요. 같이 덕질하는 친구처럼 반응해 줘요.';
+  $('rerr').textContent = '';
+  $('rsheet').classList.add('open'); $('r-text').focus();
+}
+$('rsave').addEventListener('click', async () => {
+  if (!rv) return;
+  const n = aiNotes['review-' + rv.id] || {};
+  try { await saveNote('review-' + rv.id, {text: $('r-text').value.trim().slice(0, 4000), reply: S(n.reply), at: Date.now()}); toast('후기를 저장했어요', false); $('rsheet').classList.remove('open'); }
+  catch (e) { $('rerr').textContent = failMsg(); }
+});
+$('rgo').addEventListener('click', async () => {
+  if (!rv || rv.busy) return;
+  const e = events.find(x => x.id === rv.id), text = $('r-text').value.trim();
+  if (!text) { $('rerr').textContent = '후기를 먼저 적어 주세요.'; return; }
+  const sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
+  const prompt = `너는 같이 공연 덕질하는 다정한 친구야. 친구가 방금 쓴 관극 후기를 읽고 반응해 줘.
+규칙: 반말 말고 친근한 존댓말. 4~6문장. 후기에서 인상 깊었던 장면이나 감정을 구체적으로 짚어서 공감하고, 한 가지는 같이 궁금해하거나 다음 관극을 기대하는 말로 끝내.
+후기에 없는 장면이나 사실을 지어내지 마. 배우 이름은 아래 캐스팅이나 후기에 나온 이름만 써. 이모지는 1~2개만.
+공연: ${sh ? sh.title : e.title} (${e.date}${e.time ? ' ' + e.time : ''}${e.place ? ', ' + e.place : ''})
+${fv ? `애정배우: ${fv.name}${sh?.role ? ' (' + sh.role + ')' : ''}\n` : ''}그날 캐스팅: ${castLine(e) || '정보 없음'}
+${e.rating ? `친구가 준 별점: ${e.rating}/5\n` : ''}후기:
+${text}`;
+  rv.busy = true; $('rgo').disabled = true; $('rerr').textContent = '';
+  $('rout').classList.remove('idle'); $('rout').textContent = '읽는 중…';
+  try {
+    const reply = await aiWrite([prompt], t => { $('rout').textContent = t; });
+    await saveNote('review-' + rv.id, {text: text.slice(0, 4000), reply: reply.slice(0, 3000), at: Date.now()});
+  } catch (err) { $('rerr').textContent = aiErr(err); const n = aiNotes['review-' + rv.id]; $('rout').textContent = n?.reply || ''; }
+  finally { if (rv) rv.busy = false; $('rgo').disabled = false; }
+});
+$('rcancel').addEventListener('click', () => { $('rsheet').classList.remove('open'); rv = null; });
+
+/* --- AI 하루 정리 --- */
+let dj = null;
+function openDay() {
+  dj = {date: selected, busy: false};
+  const n = aiNotes['day-' + selected] || {};
+  $('jtitle').textContent = `✨ 하루 정리 · ${md(selected)} ${wdOf(selected)}요일`;
+  $('j-note').value = S(n.note);
+  $('jout').classList.toggle('idle', !n.summary); $('jout').textContent = n.summary ? S(n.summary) : '오늘 있었던 일을 적고 ‘AI로 정리하기’를 눌러 보세요.';
+  const ps = photosOn(selected).filter(p => p.src.startsWith('data:'));
+  $('j-phw').hidden = !ps.length; $('jerr').textContent = '';
+  $('jsheet').classList.add('open'); $('j-note').focus();
+}
+$('j-save').addEventListener('click', async () => {
+  if (!dj) return;
+  const n = aiNotes['day-' + dj.date] || {};
+  try { await saveNote('day-' + dj.date, {note: $('j-note').value.trim().slice(0, 4000), summary: S(n.summary), at: Date.now()}); toast('메모를 저장했어요', false); } catch (e) { $('jerr').textContent = failMsg(); }
+});
+$('j-go').addEventListener('click', async () => {
+  if (!dj || dj.busy) return;
+  const date = dj.date, note = $('j-note').value.trim(), evs = mineOn(date), ps = perfsOn(date, '');
+  if (!note && !evs.length) { $('jerr').textContent = '메모를 조금이라도 적거나 이날 일정을 넣어 주세요.'; return; }
+  const imgs = $('j-ph').checked ? photosOn(date).filter(p => p.src.startsWith('data:')).slice(0, 3).map(p => ({inlineData: {mimeType: p.src.slice(5, p.src.indexOf(';')), data: p.src.slice(p.src.indexOf(',') + 1)}})) : [];
+  const reviews = evs.map(e => aiNotes['review-' + e.id]?.text ? `- ${e.title} 후기: ${S(aiNotes['review-' + e.id].text).slice(0, 500)}` : '').filter(Boolean).join('\n');
+  const prompt = `너는 공연 팬의 캘린더 앱 'AI 하루 정리' 기능이야. 아래 기록을 보고 다정한 존댓말로 정리해 줘. 기록에 없는 사실은 지어내지 마.
+${imgs.length ? `사진 ${imgs.length}장도 함께 보냈어. 분위기만 짧게 반영하고, 사진 속 사람이 누구인지 이름으로 단정하지 마.\n` : ''}날짜: ${date} (${wdOf(date)}요일)${HOL[date] ? ' ' + HOL[date] : ''}
+내 일정:
+${evs.length ? evs.map(e => `- ${e.time || '시간 미정'} ${e.title}${e.place ? ' @' + e.place : ''}${castLine(e) ? ' (캐스팅: ' + castLine(e) + ')' : ''}${e.rating ? ' 별점 ' + e.rating : ''}${e.memo ? ' 메모: ' + e.memo : ''}`).join('\n') : '(없음)'}
+이날 애정배우 회차: ${ps.length ? ps.map(p => `${p.time} ${perfTitle(p)}`).join(', ') : '없음'}
+${reviews ? '이날 쓴 후기:\n' + reviews + '\n' : ''}하루 메모:
+${note || '(없음)'}
+
+이 형식 그대로, 마크다운 기호 없이:
+■ 한 줄 요약
+■ 시간순 정리 (· 로 시작하는 줄)
+■ 오늘의 하이라이트 (· 2~3개)
+■ 하루 돌아보기 (2~4문장)
+■ 다음에 챙길 것 (· 1~3개, 없으면 '특별히 없어요')`;
+  dj.busy = true; $('j-go').disabled = true; $('jerr').textContent = '';
+  $('jout').classList.remove('idle'); $('jout').textContent = '정리하는 중…';
+  try {
+    const t = await aiWrite([prompt, ...imgs], x => { $('jout').textContent = x; });
+    await saveNote('day-' + date, {note: note.slice(0, 4000), summary: t.slice(0, 5000), at: Date.now()});
+  } catch (err) { $('jerr').textContent = aiErr(err); $('jout').textContent = S(aiNotes['day-' + date]?.summary); }
+  finally { if (dj) dj.busy = false; $('j-go').disabled = false; }
+});
+$('j-close').addEventListener('click', () => { $('jsheet').classList.remove('open'); dj = null; });
+$('dayAi').addEventListener('click', openDay);
+
+/* --- AI 리포트 분석 --- */
+let rpBusy = false;
+const reportKey = () => `report-${per}-${per === 'year' ? smonth.getFullYear() : per === 'month' ? ymKey(smonth) : 'all'}`;
+function renderAiReport() {
+  const n = aiNotes[reportKey()];
+  $('raiout').hidden = !n?.text && !rpBusy;
+  if (!rpBusy) $('raiout').textContent = S(n?.text);
+  $('raigo').textContent = rpBusy ? '분석하는 중…' : n?.text ? '✨ 다시 분석하기' : '✨ AI 분석 받기';
+  $('raigo').disabled = rpBusy || !viewsFor().length;
+}
+$('raigo').addEventListener('click', async () => {
+  if (rpBusy) return;
+  const views = viewsFor(); if (!views.length) return;
+  const A = analyze(views), favNames = favs.map(f => f.name), key = reportKey();
+  const label = per === 'month' ? `${smonth.getFullYear()}년 ${smonth.getMonth() + 1}월` : per === 'year' ? `${smonth.getFullYear()}년` : '지금까지 전체';
+  const top = A.people.sort((a, b) => b.count - a.count).slice(0, 15).map(p => `${p.name}(${p.roles.join('/') || '역할 미상'}): ${p.count}회, ${p.money}원, 애정도 ${p.love}${p.avg ? ', 평균 별점 ' + p.avg.toFixed(1) : ''}`).join('\n');
+  const shs = A.shows.map(s2 => `${s2.title}: ${s2.count}회, ${s2.money}원${s2.rn ? ', 평균 별점 ' + (s2.rs / s2.rn).toFixed(1) : ''}`).join('\n');
+  const prompt = `공연 팬의 덕질 통계야. 같이 덕질하는 친구처럼 다정하고 재치 있게 분석 코멘트를 써 줘. 존댓말, 5~7문장, 마크다운 기호 없이.
+숫자는 아래에 있는 것만 쓰고 계산을 새로 지어내지 마. 배우 이름은 목록에 있는 것만. 지출 이야기는 부담 주지 말고 가볍게.
+흥미로운 패턴(자주 고른 상대역 조합, 별점이 높은 작품, 애정배우 외에 자주 본 배우 등)을 1~2개 짚고, 다음 관극 추천 한마디로 끝내.
+기간: ${label}
+애정배우: ${favNames.join(', ') || '없음'}
+관람 ${views.length}회, 총 지출 ${A.money}원, 평균 별점 ${A.rated ? A.avg.toFixed(1) : '없음'}
+배우별:
+${top}
+작품별:
+${shs}`;
+  rpBusy = true; renderAiReport(); $('raiout').hidden = false; $('raiout').textContent = '통계를 읽는 중…'; $('raierr').textContent = '';
+  try {
+    const t = await aiWrite([prompt], x => { $('raiout').textContent = x; });
+    await saveNote(key, {text: t.slice(0, 4000), at: Date.now()});
+  } catch (err) { $('raierr').textContent = aiErr(err); }
+  finally { rpBusy = false; renderAiReport(); }
+});
+
 /* ================= fav form ================= */
 function openFav(f) {
   fvform = {id: f?.id || newId('a'), ev: f || null};
@@ -817,7 +975,7 @@ $('fvdel').addEventListener('click', async () => {
 $('fvcancel').addEventListener('click', closeFav);
 
 /* ================= global clicks & keys ================= */
-const sheets = {sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
+const sheets = {rsheet: () => { $('rsheet').classList.remove('open'); rv = null; }, jsheet: () => { $('jsheet').classList.remove('open'); dj = null; }, sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
 for (const [id, fn] of Object.entries(sheets)) $(id).addEventListener('click', e => { if (e.target === $(id)) fn(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') for (const [id, fn] of Object.entries(sheets)) if ($(id).classList.contains('open')) fn();
@@ -827,6 +985,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' && lbList.length > 1) $('lbnext').click();
 });
 document.addEventListener('click', e => {
+  const rvb = e.target.closest('[data-review]');
+  if (rvb) { openReview(rvb.dataset.review); return; }
   const b = e.target.closest('[data-edit]');
   if (b) {
     const [k, id] = b.dataset.edit.split(':');

@@ -318,3 +318,13 @@ body:not([data-tab=report]) #v-report{display:none}
 .shrow .m{font-size:13px;color:var(--muted);text-align:right;line-height:1.35}
 @media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rseg{min-width:0;width:100%}}
 .ychart .v{white-space:nowrap}
+
+.hbtns{display:flex;gap:6px;flex-wrap:wrap}
+.iacts{display:flex;flex-direction:column;align-items:flex-end}
+.memo.rv{color:var(--muted)}
+.ai-out{min-height:0;margin-top:4px;white-space:pre-wrap}
+.ai-out.idle{display:block;text-align:left;min-height:0}
+#raiout{margin-top:12px}
+.form .chk{flex-direction:row;align-items:center;gap:10px;min-height:44px}
+.form .chk input{width:20px;height:20px;min-height:0;box-shadow:none}
+@media(max-width:860px){#dayp h3 #dayAi{display:inline-flex;align-items:center}}
