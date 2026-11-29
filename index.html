@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body data-tab="mine">
 
@@ -50,6 +50,7 @@
   <button role="tab" data-tab="mine" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>내 일정</button>
   <button role="tab" data-tab="actor" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>애정배우</button>
   <button role="tab" data-tab="friends" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9.5" r="2.7"/><path d="M16.5 14.6c2.6.2 4.4 2 5 5"/></svg>친구</button>
+  <button role="tab" data-tab="tickets" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h14a1.5 1.5 0 0 1 1.5 1.5v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-2a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 6v12" stroke-dasharray="1.6 2"/></svg>티켓북</button>
   <button role="tab" data-tab="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>리포트</button>
 </div></nav>
 
@@ -137,6 +138,19 @@
       <section class="panel"><h3>받은 친구 요청</h3><ul class="list" id="fin"></ul></section>
       <section class="panel"><h3>보낸 요청</h3><ul class="list" id="fout"></ul></section>
     </div>
+  </div>
+
+  <!-- 티켓북 -->
+  <div id="v-tickets">
+    <section class="tbook" aria-labelledby="tbh">
+      <div class="shead">
+        <div><h2 id="tbh">내 티켓북</h2><p class="sub">지금까지 관람한 공연 티켓을 모았어요. 티켓을 누르면 후기를 쓰거나 볼 수 있어요.</p></div>
+        <div class="seg" role="group" aria-label="정렬"><button type="button" data-tord="new" aria-pressed="true">최신순</button><button type="button" data-tord="old" aria-pressed="false">처음부터</button></div>
+      </div>
+      <div class="tsum" id="tsum"></div>
+      <div class="tfilter" id="tfilter" role="group" aria-label="작품 고르기"></div>
+      <div class="tlist" id="tlist"></div>
+    </section>
   </div>
 
   <!-- 리포트 -->
@@ -321,6 +335,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

@@ -175,7 +175,7 @@ function startListeners() {
   }, () => { $('status').textContent = '불러오지 못했어요'; }));
   unsubs.push(onSnapshot(P.photos(uid), snap => {
     photos = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), src: S(v.src), poster: !!v.poster, createdAt: Number(v.createdAt) || 0}; }).filter(p => isDate(p.date) && okImg(p.src));
-    renderMonth(); renderDay();
+    renderMonth(); renderDay(); renderTickets();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
     const notes = {};
@@ -567,7 +567,52 @@ $('v-report').addEventListener('click', e => {
   renderStats();
 });
 
-function render() { if (!me) return; renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); }
+/* ================= ticket book ================= */
+let tord = 'new', tshow = 'all';
+const posterOfE = e => { const pp = photos.find(p => p.id === 'poster-' + e.id); if (pp) return pp.src; const sh = showOf(e.show); return sh && sh.posters[0] ? sh.posters[0] : ''; };
+function renderTickets() {
+  const all = events.filter(e => isView(e) && e.date <= today).sort(byTime);
+  const serial = new Map(all.map((e, i) => [e.id, i + 1]));
+  for (const b of document.querySelectorAll('[data-tord]')) b.setAttribute('aria-pressed', b.dataset.tord === tord);
+  const keyOf = e => showOf(e.show) ? e.show : 'etc:' + e.title;
+  const groups = new Map();
+  for (const e of all) { const k = keyOf(e), sh = showOf(e.show); const g = groups.get(k) || {k, title: sh ? sh.title : e.title, color: colorOfE(e), n: 0}; g.n++; groups.set(k, g); }
+  if (tshow !== 'all' && !groups.has(tshow)) tshow = 'all';
+  $('tfilter').innerHTML = all.length ? `<button type="button" class="tf" data-tshow="all" aria-pressed="${tshow === 'all'}">전체 <b>${all.length}</b></button>` +
+    [...groups.values()].sort((a, b) => b.n - a.n).map(g => `<button type="button" class="tf" data-tshow="${esc(g.k)}" aria-pressed="${tshow === g.k}"><span class="dot" style="background:${g.color}"></span>${esc(g.title)} <b>${g.n}</b></button>`).join('') : '';
+  let list = tshow === 'all' ? all : all.filter(e => keyOf(e) === tshow);
+  if (tord === 'new') list = [...list].reverse();
+  const money = list.reduce((a, e) => a + (e.price || 0), 0), rated = list.filter(e => e.rating);
+  const first = list.length ? (tord === 'new' ? list[list.length - 1] : list[0]).date : '';
+  $('tsum').innerHTML = list.length ? [
+    ['티켓', `${list.length}장`], ['쓴 돈', money ? won(money) : '–'], ['평균 별점', rated.length ? '★ ' + (rated.reduce((a, e) => a + e.rating, 0) / rated.length).toFixed(1) : '–'], ['첫 관람', first.replace(/-/g, '.')]
+  ].map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('') : '';
+  if (!list.length) { $('tlist').innerHTML = '<p class="empty">아직 모은 티켓이 없어요. 내 일정에 공연 관람을 넣으면, 그날이 지나고 여기에 티켓으로 쌓여요.</p>'; return; }
+  let lastY = '';
+  $('tlist').innerHTML = list.map(e => {
+    const d = new Date(e.date + 'T00:00'), y = e.date.slice(0, 4), sh = showOf(e.show), c = colorOfE(e), po = posterOfE(e);
+    const cast = castOfView(e), rv = S(aiNotes['review-' + e.id]?.text);
+    const head = y !== lastY ? `<h3 class="tyear">${y}</h3>` : ''; lastY = y;
+    return head + `<button type="button" class="ticket" data-review="${esc(e.id)}" style="--c:${c}" aria-label="${esc(sh ? sh.title : e.title)} ${md(e.date)} 티켓, 후기 보기">` +
+      `<div class="tmain">` +
+        (po ? `<img class="tpo" src="${esc(po)}" alt="" loading="lazy">` : `<div class="tpo none"><span>${esc((sh ? sh.title : e.title).slice(0, 1))}</span></div>`) +
+        `<div class="tinfo"><div class="tkind">${sh ? 'MUSICAL · ' + esc(typeOf(e.type).name) : esc(typeOf(e.type).name)}</div>` +
+        `<div class="tt">${esc(sh ? sh.title : e.title)}</div>` +
+        `<div class="tdate">${y}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} <span>${WD[d.getDay()]}</span>${e.time ? ' ' + esc(e.time) : ''}</div>` +
+        `${e.place || sh?.place ? `<div class="tplace">${esc(e.place || sh.place)}</div>` : ''}` +
+        `${cast && cast.length ? `<div class="tcast">${cast.map(x => esc(x.name)).join(' · ')}</div>` : ''}` +
+        `${rv ? `<div class="trv">“${esc(rv.slice(0, 50))}${rv.length > 50 ? '…' : ''}”</div>` : ''}` +
+        `</div></div>` +
+      `<div class="tstub"><div class="tno">No.<b>${pad(serial.get(e.id))}</b></div><div class="tstar">${e.rating ? '★'.repeat(e.rating) + '<i>' + '★'.repeat(5 - e.rating) + '</i>' : '<i>★★★★★</i>'}</div><div class="tprice">${e.price ? won(e.price) : ''}</div><div class="tadmit">ADMIT ONE</div></div>` +
+      `</button>`;
+  }).join('');
+}
+$('v-tickets').addEventListener('click', e => {
+  const o = e.target.closest('[data-tord]'); if (o) { tord = o.dataset.tord; renderTickets(); return; }
+  const f = e.target.closest('[data-tshow]'); if (f) { tshow = f.dataset.tshow; renderTickets(); }
+});
+
+function render() { if (!me) return; renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); renderTickets(); }
 
 /* ================= event / perf form ================= */
 function fanUI() {
@@ -1016,7 +1061,7 @@ document.addEventListener('click', e => {
 });
 
 /* ================= tabs & nav ================= */
-const TABS = ['mine', 'actor', 'friends', 'report'];
+const TABS = ['mine', 'actor', 'friends', 'tickets', 'report'];
 function setTab(t) {
   document.body.dataset.tab = t;
   for (const b of document.querySelectorAll('.tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === t);
