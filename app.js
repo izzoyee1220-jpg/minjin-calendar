@@ -166,7 +166,7 @@ function startListeners() {
     if (profile && $('psheet').classList.contains('open') && $('pcancel').hidden) $('psheet').classList.remove('open');
   }, () => {}));
   unsubs.push(onSnapshot(P.events(uid), {includeMetadataChanges: true}, snap => {
-    events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show)}; }).filter(e => isDate(e.date));
+    events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show), price: Math.max(0, Math.min(1e7, Number(v.price) || 0)), rating: Math.max(0, Math.min(5, Math.round(Number(v.rating) || 0)))}; }).filter(e => isDate(e.date));
     $('status').textContent = snap.metadata.hasPendingWrites ? '저장 중…' : snap.metadata.fromCache ? '오프라인 · 연결되면 저장돼요' : '저장됨';
     render();
   }, () => { $('status').textContent = '불러오지 못했어요'; }));
@@ -461,56 +461,102 @@ $('v-friends').addEventListener('change', async e => {
 });
 
 /* ================= report ================= */
+let per = 'month', ymMode = 'count', rsort = 'count';
 const ymKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const isView = e => !!e.show || ['show', 'concert', 'fan'].includes(e.type);
-const viewsIn = ym => events.filter(e => e.date.startsWith(ym) && isView(e)).sort(byTime);
+const won = n => n >= 10000 ? `${(n / 10000).toFixed(n % 10000 ? 1 : 0)}만원` : `${n.toLocaleString('ko-KR')}원`;
 function castOfView(e) {
   if (!e.show) return null;
   let m = perfs.filter(p => p.show === e.show && p.date === e.date);
   if (e.time && m.some(p => p.time === e.time)) m = m.filter(p => p.time === e.time);
-  if (m.length === 1) return m[0].cast;
-  return null;
+  return m.length === 1 ? m[0].cast : null;
+}
+function viewsFor() {
+  const y = smonth.getFullYear();
+  return events.filter(e => isView(e) && e.date <= today && (per === 'all' || (per === 'year' ? e.date.startsWith(y + '-') : e.date.startsWith(ymKey(smonth))))).sort(byTime);
+}
+function analyze(views) {
+  const people = new Map(), byShow = new Map();
+  let money = 0, rated = 0, rsum = 0, partial = 0, unknown = 0;
+  for (const e of views) {
+    const sc = e.rating || 3, price = e.price || 0;
+    money += price; if (e.rating) { rated++; rsum += e.rating; }
+    const sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
+    let cast = castOfView(e);
+    if (!cast || !cast.length) { if (fv) { cast = [{name: fv.name, role: (sh?.role || '').replace(/ 역.*$/, '')}]; partial++; } else { unknown++; cast = []; } }
+    for (const c of cast) {
+      const t = people.get(c.name) || {name: c.name, count: 0, money: 0, love: 0, roles: new Set(), rs: 0, rn: 0};
+      t.count++; t.money += price; t.love += sc; if (c.role) t.roles.add(c.role); if (e.rating) { t.rs += e.rating; t.rn++; }
+      people.set(c.name, t);
+    }
+    const key = sh ? sh.id : 'etc:' + e.title;
+    const st = byShow.get(key) || {title: sh ? sh.title : e.title, color: sh ? sh.color : typeOf(e.type).c, count: 0, money: 0, rs: 0, rn: 0};
+    st.count++; st.money += price; if (e.rating) { st.rs += e.rating; st.rn++; }
+    byShow.set(key, st);
+  }
+  return {people: [...people.values()].map(p => ({...p, roles: [...p.roles], avg: p.rn ? p.rs / p.rn : 0})), shows: [...byShow.values()], money, avg: rated ? rsum / rated : 0, rated, partial, unknown};
 }
 function renderStats() {
-  const y = smonth.getFullYear(), m = smonth.getMonth(), ym = ymKey(smonth);
-  $('smonth').textContent = `${y}년 ${m + 1}월`;
-  const counts = Array.from({length: 12}, (_, i) => viewsIn(`${y}-${pad(i + 1)}`).length), max = Math.max(1, ...counts);
-  $('ychart').innerHTML = counts.map((c, i) => `<button data-sm="${i}" aria-pressed="${i === m}" aria-label="${i + 1}월 관람 ${c}회"><span class="v">${c || ''}</span><span class="b" style="height:${c ? Math.max(6, c / max * 100) : 3}%"></span><span class="m">${i + 1}</span></button>`).join('');
-  const views = viewsIn(ym), tally = new Map(), favNames = new Set(favs.map(f => f.name));
-  let unknown = 0, partial = 0;
-  const add = (name, role) => { const t = tally.get(name) || {count: 0, roles: new Set()}; t.count++; if (role) t.roles.add(role); tally.set(name, t); };
-  for (const e of views) {
-    const cast = castOfView(e), sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
-    if (cast && cast.length) cast.forEach(c => add(c.name, c.role));
-    else if (fv) { add(fv.name, sh?.role?.replace(/ 역.*$/, '') || ''); partial++; }
-    else unknown++;
-  }
-  const rows = [...tally.entries()].map(([name, t]) => ({name, count: t.count, roles: [...t.roles]})).sort((a, b) => b.count - a.count || (favNames.has(b.name) ? 1 : 0) - (favNames.has(a.name) ? 1 : 0) || a.name.localeCompare(b.name, 'ko'));
+  const y = smonth.getFullYear(), m = smonth.getMonth();
+  for (const b of document.querySelectorAll('[data-per]')) b.setAttribute('aria-pressed', b.dataset.per === per);
+  for (const b of document.querySelectorAll('[data-ym]')) b.setAttribute('aria-pressed', b.dataset.ym === ymMode);
+  for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', b.dataset.sort === rsort);
+  $('rnav').hidden = per === 'all';
+  $('smonth').textContent = per === 'year' ? `${y}년` : `${y}년 ${m + 1}월`;
+  $('ymode').textContent = ymMode === 'money' ? '지출' : '관람 횟수';
+  // 월별 그래프 (그 해)
+  const months = Array.from({length: 12}, (_, i) => events.filter(e => isView(e) && e.date <= today && e.date.startsWith(`${y}-${pad(i + 1)}`)));
+  const vals = months.map(list => ymMode === 'money' ? list.reduce((a, e) => a + (e.price || 0), 0) : list.length), max = Math.max(1, ...vals);
+  $('ychart').innerHTML = vals.map((v, i) => `<button data-sm="${i}" aria-pressed="${per === 'month' && i === m}" aria-label="${i + 1}월 ${ymMode === 'money' ? won(v) : v + '회'}"><span class="v">${v ? (ymMode === 'money' ? (v >= 10000 ? Math.round(v / 10000) + '만' : v) : v) : ''}</span><span class="b${ymMode === 'money' ? ' m' : ''}" style="height:${v ? Math.max(6, v / max * 100) : 3}%"></span><span class="m">${i + 1}</span></button>`).join('');
+  // 요약
+  const views = viewsFor(), A = analyze(views);
+  const favNames = new Set(favs.map(f => f.name));
+  $('kpis').innerHTML = [
+    ['관람', `${views.length}회`, per === 'month' ? '이달' : per === 'year' ? '올해' : '지금까지'],
+    ['쓴 돈', won(A.money), views.length ? `1회 평균 ${won(Math.round(A.money / views.length))}` : ''],
+    ['평균 만족도', A.rated ? '★ ' + A.avg.toFixed(1) : '–', A.rated ? `${A.rated}회 평가` : '별을 매겨 보세요'],
+    ['만난 배우', `${A.people.length}명`, '']
+  ].map(([k, v, s2]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="s">${esc(s2)}</div></div>`).join('');
+  // 배우 순위
+  const key = rsort === 'money' ? 'money' : rsort === 'love' ? 'love' : 'count';
+  const rows = A.people.sort((a, b) => b[key] - a[key] || b.count - a.count || (favNames.has(b.name) ? 1 : 0) - (favNames.has(a.name) ? 1 : 0) || a.name.localeCompare(b.name, 'ko'));
   if (rows.length) {
-    const pm = rows[0].count;
-    $('srank').innerHTML = rows.slice(0, 20).map(p => `<div class="rrow${favNames.has(p.name) ? ' fav' : ''}"><div class="nm">${esc(p.name)}${p.roles.length ? `<small>${esc(p.roles.join(', '))}</small>` : ''}</div><div class="tr"><i style="width:${Math.max(6, p.count / pm * 100)}%"></i></div><div class="ct">${p.count}회</div></div>`).join('');
-    $('slegend').hidden = false;
-  } else {
-    $('srank').innerHTML = `<p class="empty">${views.length ? '관람은 있는데 캐스팅을 알 수 없어요. 관람 일정을 애정배우 작품과 연결해 주세요.' : '이달엔 관람 일정이 없어요. 내 일정에서 ‘애정배우 공연 보러 가요’로 넣어 보세요.'}</p>`;
-    $('slegend').hidden = true;
-  }
-  const top = rows[0], fav = rows.find(r => favNames.has(r.name)), co = rows.filter(r => !favNames.has(r.name));
-  const lines = [];
+    const pm = Math.max(1, rows[0][key]);
+    $('srank').innerHTML = rows.slice(0, 20).map(p => `<div class="rrow${favNames.has(p.name) ? ' fav' : ''}"><div class="nm">${esc(p.name)}${p.roles.length ? `<small>${esc(p.roles.join(', '))}</small>` : ''}</div><div class="tr"><i style="width:${Math.max(6, p[key] / pm * 100)}%"></i></div><div class="ct">${rsort === 'money' ? won(p.money) : rsort === 'love' ? '♥ ' + p.love : p.count + '회'}<small>${rsort === 'count' ? (p.money ? won(p.money) : '') : p.count + '회'}${p.avg ? ' · ★' + p.avg.toFixed(1) : ''}</small></div></div>`).join('');
+  } else $('srank').innerHTML = `<p class="empty">${views.length ? '캐스팅을 알 수 없는 관람만 있어요. 관람 일정을 애정배우 작품과 연결해 주세요.' : '이 기간엔 관람 기록이 없어요. 내 일정에서 ‘애정배우 공연 보러 가요’로 넣어 보세요.'}</p>`;
+  // 작품별
+  const sh = A.shows.sort((a, b) => b.count - a.count || b.money - a.money);
+  $('sshows').innerHTML = sh.length ? sh.map(s2 => `<div class="shrow"><span class="dot" style="background:${okColor(s2.color)};width:12px;height:12px"></span><div class="t">${esc(s2.title)}</div><div class="m">${s2.count}회${s2.money ? ' · ' + won(s2.money) : ''}${s2.rn ? `<br>★ ${(s2.rs / s2.rn).toFixed(1)}` : ''}</div></div>`).join('') : '<p class="empty">아직 없어요.</p>';
+  // 한눈에 보기
+  const L = [];
   if (views.length) {
-    lines.push(`이달 공연 관람 ${views.length}회예요.`);
-    if (fav) lines.push(`애정배우 ${fav.name} 배우는 ${fav.count}번 봤어요.`);
-    if (co.length) lines.push(`함께 출연한 배우 중에서는 ${co[0].name}${co[0].roles.length ? `(${co[0].roles[0]})` : ''} 배우를 ${co[0].count}번으로 가장 많이 봤어요.`);
-    if (top && rows.length > 1) lines.push(`모두 ${rows.length}명의 배우를 만났어요.`);
-    if (partial) lines.push(`회차 캐스팅을 찾지 못한 관람 ${partial}회는 애정배우만 셌어요.`);
-    if (unknown) lines.push(`작품과 연결되지 않은 관람 ${unknown}회는 세지 못했어요.`);
+    const byC = [...rows].sort((a, b) => b.count - a.count)[0], byM = [...rows].sort((a, b) => b.money - a.money)[0], byL = [...rows].sort((a, b) => b.love - a.love)[0];
+    const fv = rows.find(r => favNames.has(r.name));
+    if (fv) L.push(`애정배우 ${fv.name} 배우는 ${fv.count}번 봤고, ${fv.money ? won(fv.money) + '을 썼어요' : '티켓값은 아직 안 적었어요'}.`);
+    const co = rows.filter(r => !favNames.has(r.name)).sort((a, b) => b.count - a.count)[0];
+    if (co) L.push(`함께 나온 배우 중엔 ${co.name}${co.roles[0] ? `(${co.roles[0]})` : ''} 배우를 ${co.count}번으로 가장 많이 봤어요.`);
+    if (byL && byL !== byC) L.push(`만족도까지 치면 애정도 1위는 ${byL.name} 배우예요 (♥ ${byL.love}).`);
+    if (byM && byM.money && byM !== fv) L.push(`가장 많이 쓴 배우는 ${byM.name} 배우예요 (${won(byM.money)}).`);
+    const best = views.filter(e => e.rating === 5);
+    if (best.length) L.push(`별 5개 준 관람이 ${best.length}번 있어요.`);
+    const noPrice = views.filter(e => !e.price).length;
+    if (noPrice) L.push(`티켓값이 없는 관람 ${noPrice}회가 있어요. 수정에서 넣으면 지출이 정확해져요.`);
+    if (A.partial) L.push(`회차 캐스팅을 못 찾은 관람 ${A.partial}회는 애정배우만 셌어요.`);
+    if (A.unknown) L.push(`작품과 연결 안 된 관람 ${A.unknown}회는 배우를 세지 못했어요.`);
   }
   $('sins').classList.toggle('idle', !views.length);
-  $('sins').textContent = lines.length ? lines.join('\n') : '관람 일정이 있는 달을 골라 보세요.';
-  $('smeta').textContent = '내 관람 일정과 애정배우 탭의 회차 캐스팅을 맞춰서 세요.';
+  $('sins').textContent = L.length ? L.join('\n') : '관람 기록이 쌓이면 여기에 요약이 나와요. 오늘 이후 일정은 아직 안 본 거라 세지 않아요.';
 }
-$('ychart').addEventListener('click', e => { const b = e.target.closest('[data-sm]'); if (!b) return; smonth = new Date(smonth.getFullYear(), +b.dataset.sm, 1); renderStats(); });
-$('sprev').addEventListener('click', () => { smonth = new Date(smonth.getFullYear(), smonth.getMonth() - 1, 1); renderStats(); });
-$('snext').addEventListener('click', () => { smonth = new Date(smonth.getFullYear(), smonth.getMonth() + 1, 1); renderStats(); });
+$('ychart').addEventListener('click', e => { const b = e.target.closest('[data-sm]'); if (!b) return; smonth = new Date(smonth.getFullYear(), +b.dataset.sm, 1); per = 'month'; renderStats(); });
+$('sprev').addEventListener('click', () => { smonth = per === 'year' ? new Date(smonth.getFullYear() - 1, smonth.getMonth(), 1) : new Date(smonth.getFullYear(), smonth.getMonth() - 1, 1); renderStats(); });
+$('snext').addEventListener('click', () => { smonth = per === 'year' ? new Date(smonth.getFullYear() + 1, smonth.getMonth(), 1) : new Date(smonth.getFullYear(), smonth.getMonth() + 1, 1); renderStats(); });
+$('v-report').addEventListener('click', e => {
+  const b = e.target.closest('[data-per],[data-ym],[data-sort]'); if (!b) return;
+  if (b.dataset.per) per = b.dataset.per;
+  if (b.dataset.ym) ymMode = b.dataset.ym;
+  if (b.dataset.sort) rsort = b.dataset.sort;
+  renderStats();
+});
 
 function render() { if (!me) return; renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); }
 
@@ -545,6 +591,7 @@ function openForm(kind, ev) {
   $('f-type').value = ev?.type || 'etc';
   $('f-place').value = ev?.place || '';
   $('f-memo').value = A ? (ev?.note || '') : (ev?.memo || '');
+  $('f-row3').hidden = A; $('f-price').value = !A && ev?.price ? ev.price : ''; form.rating = !A ? (ev?.rating || 0) : 0; starsUI();
   if (A) {
     const opts = shows.filter(s => s.actor === form.fav);
     $('p-show').innerHTML = opts.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('') || '<option value="">먼저 작품을 추가해 주세요</option>';
@@ -556,6 +603,8 @@ function openForm(kind, ev) {
   fanUI();
   $('sheet').classList.add('open'); (A ? $('p-show') : $('f-title')).focus();
 }
+function starsUI() { $('f-stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" data-star="${i}" aria-pressed="${(form?.rating || 0) >= i}" aria-label="별 ${i}개">★</button>`).join(''); }
+$('f-stars').addEventListener('click', e => { const b = e.target.closest('[data-star]'); if (!b || !form) return; const v = +b.dataset.star; form.rating = form.rating === v ? 0 : v; starsUI(); });
 function closeForm() { $('sheet').classList.remove('open'); form = null; }
 $('fanbox').addEventListener('click', e => {
   const f = form; if (!f) return;
@@ -620,7 +669,7 @@ $('form').addEventListener('submit', async e => {
   } else {
     const title = $('f-title').value.trim();
     if (!title) { $('ferr').textContent = '제목을 입력해 주세요.'; return; }
-    ev = {id, date, title: title.slice(0, 80), time: $('f-time').value, type: $('f-type').value, place: $('f-place').value.trim().slice(0, 60), memo: $('f-memo').value.trim().slice(0, 500), fav: form.show ? form.fav : '', show: form.show};
+    ev = {id, date, title: title.slice(0, 80), time: $('f-time').value, type: $('f-type').value, place: $('f-place').value.trim().slice(0, 60), memo: $('f-memo').value.trim().slice(0, 500), fav: form.show ? form.fav : '', show: form.show, price: Math.max(0, Math.min(1e7, Math.round(Number($('f-price').value) || 0))), rating: form.rating || 0};
   }
   const wasEdit = !!form.ev, kind = form.kind, poster = form.poster;
   try {

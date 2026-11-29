@@ -143,18 +143,25 @@
   <div class="ai" id="v-report">
     <section class="stats" aria-labelledby="sh">
       <div class="shead">
-        <div><h2 id="sh">관람 리포트</h2><p class="sub">내 일정 속 공연 관람을 회차 캐스팅과 맞춰서, 달마다 누구를 몇 번 보는지 세어 줘요. 조연까지 모두 포함해요.</p></div>
-        <div class="dnav"><button class="btn" id="sprev" aria-label="이전 달">‹</button><span class="dlabel" id="smonth"></span><button class="btn" id="snext" aria-label="다음 달">›</button></div>
+        <div><h2 id="sh">덕질 리포트</h2><p class="sub">내 관람 기록과 회차 캐스팅을 맞춰서, 누구를 몇 번 봤는지·얼마 썼는지·얼마나 좋아하는지 계산해요. 조연까지 모두 포함해요.</p></div>
+        <div class="seg rseg" role="group" aria-label="기간"><button type="button" data-per="month" aria-pressed="true">월</button><button type="button" data-per="year" aria-pressed="false">올해</button><button type="button" data-per="all" aria-pressed="false">전체</button></div>
       </div>
-      <div class="ychart" id="ychart" role="group" aria-label="월별 관람 횟수"></div>
+      <div class="dnav rnav" id="rnav"><button class="btn" id="sprev" aria-label="이전">‹</button><span class="dlabel" id="smonth"></span><button class="btn" id="snext" aria-label="다음">›</button></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="ctop"><h3 class="ch">월별 <span id="ymode">관람 횟수</span></h3><div class="seg mini" role="group" aria-label="그래프 기준"><button type="button" data-ym="count" aria-pressed="true">횟수</button><button type="button" data-ym="money" aria-pressed="false">지출</button></div></div>
+      <div class="ychart" id="ychart" role="group" aria-label="월별 그래프"></div>
       <div class="sgrid">
         <div>
+          <h3 class="ch">배우 순위</h3>
+          <div class="seg mini rsort" role="group" aria-label="순위 기준"><button type="button" data-sort="count" aria-pressed="true">본 횟수</button><button type="button" data-sort="money" aria-pressed="false">쓴 돈</button><button type="button" data-sort="love" aria-pressed="false">애정도</button></div>
           <div class="rank" id="srank"></div>
-          <div class="legend" id="slegend" hidden><span><i style="background:linear-gradient(90deg,#FF8FAB,#FF2D55)"></i>애정배우</span><span><i style="background:linear-gradient(90deg,#5AC8FA,#0A6CDB)"></i>함께 출연한 배우</span></div>
+          <p class="outmeta">쓴 돈은 그 회차에 출연한 배우 모두에게 티켓값을 그대로 더해요. 애정도는 그 배우가 나온 관람의 만족도(별)를 모두 더한 점수예요. 별을 안 매긴 관람은 3점으로 쳐요.</p>
         </div>
         <div>
+          <h3 class="ch">작품별</h3>
+          <div class="rank" id="sshows"></div>
+          <h3 class="ch" style="margin-top:22px">한눈에 보기</h3>
           <div class="insight" id="sins"></div>
-          <p class="outmeta" id="smeta"></p>
         </div>
       </div>
     </section>
@@ -186,6 +193,10 @@
     <div class="row" id="f-row2">
       <label>종류<select id="f-type"></select></label>
       <label>장소<input id="f-place" maxlength="60" placeholder="공연장 등"></label>
+    </div>
+    <div class="row" id="f-row3">
+      <label>티켓 가격 (원)<input id="f-price" type="number" inputmode="numeric" min="0" max="10000000" step="1000" placeholder="예: 66000"></label>
+      <div><div class="flabel">만족도</div><div class="stars" id="f-stars" role="radiogroup" aria-label="만족도"></div></div>
     </div>
     <label><span id="f-memol">메모</span><textarea id="f-memo" rows="3" maxlength="500"></textarea></label>
     <p class="err" id="ferr"></p>
