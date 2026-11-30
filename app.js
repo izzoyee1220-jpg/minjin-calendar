@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 28;
+const APP_V = 29;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -208,7 +208,7 @@ function startListeners() {
     render();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'catalog_shows'), snap => {
-    shows = snap.docs.map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), title: S(v.title), role: S(v.role), place: S(v.place), start: S(v.start), end: S(v.end), color: okColor(S(v.color)), posters: Array.isArray(v.posters) ? v.posters.map(S).filter(okImg) : []}; }).filter(s => s.title && isDate(s.start) && isDate(s.end));
+    shows = snap.docs.map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), title: S(v.title), role: S(v.role), place: S(v.place), start: S(v.start), end: S(v.end), color: okColor(S(v.color)), posters: Array.isArray(v.posters) ? v.posters.map(S).filter(okImg) : [], hidden: !!v.hidden}; }).filter(s => s.title && isDate(s.start) && isDate(s.end) && !s.hidden);
     render();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'catalog_perfs'), snap => {
@@ -985,7 +985,8 @@ function openShow(s) {
   $('stitle').textContent = s ? '작품 수정' : `작품 추가 · ${favOf(curFav)?.name || ''}`;
   $('s-title').value = s?.title || ''; $('s-role').value = s?.role || ''; $('s-place').value = s?.place || '';
   $('s-start').value = s?.start || selected; $('s-end').value = s?.end || '';
-  $('sdel').hidden = !s; $('sdel').dataset.arm = ''; $('sdel').textContent = '작품 삭제'; $('serr').textContent = '';
+  $('sdel').hidden = !s; $('sdel').dataset.arm = ''; $('sdel').textContent = '작품 삭제';
+  $('sdetach').hidden = !s?.actor; $('sdetach').dataset.arm = ''; $('sdetach').textContent = s?.actor ? `${actorOf(s.actor)?.name || '애정배우'} 작품에서 빼기` : ''; $('serr').textContent = '';
   sUI(); $('ssheet').classList.add('open'); $('s-title').focus();
 }
 function closeShow() { $('ssheet').classList.remove('open'); sform = null; }
@@ -1014,9 +1015,21 @@ $('sform').addEventListener('submit', async e => {
 $('sdel').addEventListener('click', async () => {
   const f = sform; if (!f?.ev) return;
   if ($('sdel').dataset.arm !== '1') { $('sdel').dataset.arm = '1'; $('sdel').textContent = '한 번 더 누르면 삭제 (회차는 남아요)'; return; }
-  try { await deleteDoc(doc(db, 'catalog_shows', f.id)); closeShow(); toast('작품을 지웠어요', false); } catch (err) { $('serr').textContent = failMsg(); }
+  // 규칙상 지우기가 막혀 있어서 '숨김'으로 지워요 (회차는 남아요)
+  try { await updateDoc(doc(db, 'catalog_shows', f.id), {hidden: true}); closeShow(); toast('작품을 지웠어요', false); } catch (err) { $('serr').textContent = failMsg(); }
 });
 $('scancel').addEventListener('click', closeShow);
+$('sdetach').addEventListener('click', async () => {
+  const f = sform; if (!f?.ev?.actor) return;
+  const who = actorOf(f.ev.actor)?.name || '애정배우';
+  if ($('sdetach').dataset.arm !== '1') { $('sdetach').dataset.arm = '1'; $('sdetach').textContent = `한 번 더 누르면 ${who} 작품에서 빠져요`; return; }
+  try {
+    const b = writeBatch(db);
+    b.update(doc(db, 'catalog_shows', f.id), {actor: ''});
+    for (const p of perfs) if (p.show === f.id && p.actor === f.ev.actor) b.update(doc(db, 'catalog_perfs', p.id), {actor: ''});
+    await b.commit(); closeShow(); toast(`${who} 작품에서 뺐어요 (극과 회차는 남아요)`, false);
+  } catch (err) { $('serr').textContent = failMsg(); }
+});
 
 
 /* ================= bulk import ================= */

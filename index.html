@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=28">
+<link rel="stylesheet" href="app.css?v=29">
 </head>
 <body data-tab="mine">
 
@@ -267,6 +267,7 @@
     <div><div class="flabel">포스터</div><div class="posters" id="s-posters" style="margin-top:10px"></div><input type="file" id="s-file" accept="image/*" hidden></div>
     <p class="err" id="serr"></p>
     <div class="acts">
+      <button type="button" class="btn ghost" id="sdetach" hidden></button>
       <button type="button" class="btn ghost" id="sdel" hidden>작품 삭제</button>
       <button type="button" class="btn" id="scancel">취소</button>
       <button type="submit" class="btn pri">저장</button>
@@ -381,6 +382,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=28"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>
