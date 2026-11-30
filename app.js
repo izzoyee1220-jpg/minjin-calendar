@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 29;
+const APP_V = 30;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -330,6 +330,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
     const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel', ph && 'hasph'].filter(Boolean).join(' ');
     const label = `${m + 1}월 ${d}일${h ? ' ' + h : ''}${evs.length ? ', 내 일정 ' + evs.length + '개' : ''}${ps.length ? ', 배우 회차 ' + ps.length + '개' : ''}${fevs.length ? ', 친구 일정 ' + fevs.length + '개' : ''}`;
     let inner = `${ph ? `<img class="cbg" src="${esc(ph.src)}" alt="" loading="lazy">` : ''}<span class="n"><span>${d}</span></span>`;
+    if (ph && fevs.length) inner += `<span class="phfemo">${[...new Set(fevs.map(f => f.emoji))].slice(0, 3).map(x => `<i>${esc(x)}</i>`).join('')}</span>`;
     const L = lanesFor(Math.floor((first + d - 1) / 7));
     if (L.n) {
       inner += '<span class="bars">';
