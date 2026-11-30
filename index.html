@@ -3,25 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#FBF9FF">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="민진 캘린더">
-<title>주민진 캘린더</title>
+<title>after act. · 주민진 캘린더</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=31">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600;1,700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="app.css?v=33">
 </head>
 <body data-tab="mine">
 
 <!-- 로그인 화면 -->
 <section class="auth" id="authView" hidden>
   <form class="card" id="authForm">
-    <h1>주민진 <em>캘린더</em></h1>
+    <h1 class="logo"><b>after act.</b><i>✦</i><small>MY THEATRE ARCHIVE</small></h1>
     <p>로그인하면 내 일정, 친구, 관람 리포트를 쓸 수 있어요.</p>
     <p class="setup" id="setupMsg" hidden>아직 Firebase 설정이 안 됐어요. firebase-config.js에 값을 넣어 주세요 (README 참고).</p>
     <div class="seg" role="group" aria-label="로그인 또는 가입">
@@ -42,7 +43,7 @@
 <!-- 앱 -->
 <div id="appView" hidden>
 <header class="top"><div class="in">
-  <h1>주민진 <em>캘린더</em></h1>
+  <h1 class="logo"><b>after act.</b><i aria-hidden="true">✦</i><small>MY THEATRE ARCHIVE</small></h1>
   <div class="hd-r"><button class="me" id="mechip">👤</button><span class="status" id="status">불러오는 중…</span></div>
 </div></header>
 
@@ -54,13 +55,19 @@
   <button role="tab" data-tab="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>리포트</button>
 </div></nav>
 
+<section class="banner" id="hero">
+  <img id="mimg" alt="이달의 사진" role="button" tabindex="0" aria-label="사진첩 열기">
+  <div class="bn-shade" aria-hidden="true"></div>
+  <div class="bn-text"><h2 class="bn-title" id="bnTitle"></h2><p class="bn-sub" id="bnSub"></p></div>
+  <span class="bn-sign" id="bnSign" aria-hidden="true"></span>
+  <span class="tag" id="mtag"></span>
+  <button type="button" class="patbtn" id="patbtn" aria-label="복복 쓰다듬기">🫳</button><span class="patcnt" id="patcnt"></span><div class="patfx" id="patfx" aria-hidden="true"></div>
+</section>
+
 <main class="wrap">
   <!-- 내 일정 -->
   <div id="v-mine">
     <div class="main">
-      <figure class="photo" id="hero"><img id="mimg" alt="이달의 사진" role="button" tabindex="0" aria-label="사진첩 열기"><span class="tag" id="mtag"></span>
-        <button type="button" class="patbtn" id="patbtn" aria-label="복복 쓰다듬기">🫳</button><span class="patcnt" id="patcnt"></span><div class="patfx" id="patfx" aria-hidden="true"></div>
-        <span class="herohint">눌러서 사진첩 보기</span></figure>
       <section class="cal" aria-label="달력">
         <div class="calhead">
           <h2 id="mtitle"></h2>
@@ -68,6 +75,7 @@
             <button class="btn" id="prev" aria-label="이전 달">‹</button>
             <button class="btn" id="today">오늘</button>
             <button class="btn" id="next" aria-label="다음 달">›</button>
+            <button class="btn pri" id="calAdd"><span>+ 일정 추가</span></button>
           </div>
         </div>
         <div class="tools">
@@ -82,6 +90,7 @@
       <section class="panel" id="dayp">
         <h3><span id="dtitle"></span><span class="hbtns"><button class="btn" id="dayAi">✨ 하루 정리</button><button class="btn pri" id="add">+ 내 일정</button></span></h3>
         <ul class="list" id="dlist"></ul>
+        <div class="qcards"><button type="button" class="qcard" id="qPhoto"><span class="qi">🖼</span><span><b>이날의 사진</b><small>오늘의 순간 기록하기</small></span></button><button type="button" class="qcard" id="qDay"><span class="qi">✍️</span><span><b>하루 정리</b><small>오늘의 감상 남기기</small></span></button></div>
         <div id="dactor"></div>
         <div id="dfriends"></div>
         <div class="phead"><h4>이날의 사진</h4><button class="btn" id="upbtn">+ 사진 올리기</button><input type="file" id="upfile" accept="image/*" multiple hidden></div>
@@ -89,7 +98,7 @@
         <p class="err" id="uperr"></p>
       </section>
       <section class="panel">
-        <h3>다가오는 내 일정</h3>
+        <h3>다가오는 일정</h3>
         <input class="search" id="q" type="search" placeholder="제목, 장소, 메모로 찾기" aria-label="일정 검색">
         <ul class="list" id="ulist"></ul>
       </section>
@@ -111,6 +120,7 @@
     </div>
     <div class="psearch"><input class="search" id="pq" placeholder="🔍 배우 이름으로 찾기 (예: 박유덕)" autocomplete="off" aria-label="배우 검색"><div class="psug" id="psug"></div></div>
     <div class="favs" id="favs"></div>
+    <div class="astats" id="astats"></div>
     <div class="shows" id="shows"></div>
     <section class="panel wkbox" aria-labelledby="wkh">
       <div class="wkhead">
@@ -390,6 +400,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=31"></script>
+<script type="module" src="app.js?v=33"></script>
 </body>
 </html>

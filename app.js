@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 31;
+const APP_V = 33;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -362,7 +362,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
 }
 function renderMonth() {
   const y = view.getFullYear(), m = view.getMonth();
-  $('mtitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
+  $('mtitle').innerHTML = `${y}.${pad(m + 1)}<small>${EN[m]}</small>`;
   $('mimg').src = `p${pad(PHOTO[m + 1])}.jpg`; $('mimg').style.objectPosition = POS[m + 1]; $('mimg').alt = `${m + 1}월 사진`;
   $('mtag').textContent = pad(m + 1);
   $('showActor').checked = prefs.showActor; $('showFriends').checked = prefs.showFriends;
@@ -425,6 +425,13 @@ function renderActor() {
     const tag = s.virtual ? `<button class="scard" data-gscastv="${esc(s.title)}" style="--c:${s.color}" aria-label="${esc(s.title)} 캐스팅 넣기">` : `<button class="scard" data-show="${esc(s.id)}" style="--c:${s.color}" aria-label="${esc(s.title)} 작품 정보 수정">`;
     return `${tag}${pst}<div class="tx"><h3><span class="sdot"></span>${esc(s.title)}${badge}</h3><div class="d">${md(s.start)} – ${md(s.end)}</div><div class="p">${esc(s.virtual ? `${s.place} · 회차 캐스팅이 아직 없어요 (눌러서 넣기)` : [pm ? roleOf(s, curPerson) : s.role, s.place].filter(Boolean).join(' · '))}</div></div></button>`;
   }).join('') + (!pm && fv ? '<button class="addcard" id="addShow2">+ 작품 추가</button>' : '') + (pm && !list.length ? `<p class="empty">${esc(curPerson)} 배우가 나오는 회차나 작품을 아직 못 찾았어요.</p>` : '');
+  try { setBanner(); } catch (e) {}
+  if (key) {
+    const sl = showsFor(key), sids = new Set(sl.map(s => s.id)), up = perfs.filter(p => matchPerf(p, key) && p.date >= today).length;
+    const seen = events.filter(e => isView(e) && e.date <= today && (sids.has(e.show) || (!pm && e.fav === curFav))).length;
+    const thisM = perfs.filter(p => matchPerf(p, key) && p.date.startsWith(today.slice(0, 7))).length;
+    $('astats').innerHTML = [['🎭', '출연작품', `${sl.length}편`], ['📅', '예정 회차', `${up}회`], ['🎟', '내 관람 횟수', `${seen}회`], ['🗓', '이번 달 회차', `${thisM}회`]].map(([i, k, v]) => `<div><i>${i}</i><span>${k}</span><b>${v}</b></div>`).join('');
+  } else $('astats').innerHTML = '';
   if (!key) { $('alist').innerHTML = ''; return; }
   const all = perfs.filter(p => matchPerf(p, key) && (showPast || p.date >= today)).sort(byTime);
   if (!all.length) { $('alist').innerHTML = `<p class="empty">${pm ? '등록된 회차 캐스팅이 없어요. 극 찾기에서 📋 캐스팅으로 넣을 수 있어요.' : '등록된 회차가 없어요. ‘+ 회차’로 캐스팅 스케줄을 넣어 보세요.'}</p>`; return; }
@@ -466,7 +473,7 @@ function pickPerson(n) {
 }
 function renderActorCal() {
   const y = aview.getFullYear(), m = aview.getMonth();
-  $('atitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
+  $('atitle').innerHTML = `${y}.${pad(m + 1)}<small>${EN[m]}</small>`;
   $('agrid').innerHTML = gridHTML(y, m, false, true, curKey());
   $('adtitle').textContent = `★ ${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
   const k = curKey(), ps = perfsOn(selected, k), runs = showsOn(selected, k), wks = !curPerson && curFav ? wkOn(selected, curFav) : [];
@@ -796,8 +803,8 @@ function renderTickets() {
   const money = list.reduce((a, e) => a + (e.price || 0), 0), rated = list.filter(e => e.rating);
   const first = list.length ? (tord === 'new' ? list[list.length - 1] : list[0]).date : '';
   $('tsum').innerHTML = list.length ? [
-    ['티켓', `${list.length}장`], ['쓴 돈', money ? won(money) : '–'], ['평균 별점', rated.length ? '★ ' + (rated.reduce((a, e) => a + e.rating, 0) / rated.length).toFixed(1) : '–'], ['첫 관람', first.replace(/-/g, '.')]
-  ].map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('') : '';
+    ['🎟', '총 관람 횟수', `${list.length}회`], ['🎭', '관람 작품', `${new Set(list.map(keyOf)).size}편`], ['♡', '최애 작품', (() => { const c = new Map(); for (const e of list) c.set(keyOf(e), (c.get(keyOf(e)) || 0) + 1); const k = [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; return k ? (groups.get(k)?.title || '–') : '–'; })()], ['💰', '총 지출', money ? won(money) : '–']
+  ].map(([i, k, v]) => `<div><i>${i}</i><span>${k}</span><b>${esc(v)}</b></div>`).join('') : '';
   if (!list.length) { $('tlist').innerHTML = '<p class="empty">아직 모은 티켓이 없어요. 내 일정에 공연 관람을 넣으면, 그날이 지나고 여기에 티켓으로 쌓여요.</p>'; return; }
   let lastY = '';
   $('tlist').innerHTML = list.map(e => {
@@ -823,7 +830,7 @@ $('v-tickets')?.addEventListener('click', e => {
   const f = e.target.closest('[data-tshow]'); if (f) { tshow = f.dataset.tshow; renderTickets(); }
 });
 
-function render() { if (!me) return; renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); renderTickets(); }
+function render() { if (!me) return; setBanner(); renderMonth(); renderDay(); renderUpcoming(); renderActor(); renderActorCal(); renderFriends(); renderStats(); renderTickets(); }
 
 /* ================= event / perf form ================= */
 function fanUI() {
@@ -1373,6 +1380,34 @@ async function castFor(m) {
   closeGs(); openBulk(sh.id);
 }
 
+/* ================= 배너 ================= */
+const RR_I = ['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
+const RR_V = ['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
+const RR_F = ['','k','k','k','n','n','n','t','l','k','m','l','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','p','t'];
+function romanize(t) {
+  let o = '';
+  for (const ch of S(t)) { const c = ch.charCodeAt(0) - 0xAC00; if (c < 0 || c > 11171) { o += ch; continue; } o += RR_I[Math.floor(c / 588)] + RR_V[Math.floor((c % 588) / 28)] + RR_F[c % 28]; }
+  return o.replace(/\s+/g, ' ').trim().toUpperCase();
+}
+function setBanner() {
+  const t = document.body.dataset.tab, fv = favOf(curFav);
+  const who = t === 'actor' ? (curPerson || fv?.name || '') : (fv?.name || '');
+  const B = {
+    mine: who ? [romanize(who), `<b>${esc(who)}</b><span>Musical Actor</span>`] : ['MY CALENDAR', '<span>나의 공연 캘린더</span>'],
+    actor: who ? [romanize(who), `<b>${esc(who)}</b><span>Musical Actor</span>`] : ['ACTORS', '<span>배우를 찾아 일정을 모아 봐요</span>'],
+    friends: ['TOGETHER', '<b>친구</b><span class="bar">함께 공연을 보고 기록을 나누는 사람들</span>'],
+    tickets: ['TICKET BOOK', '<span>관람한 모든 순간을, 한곳에.</span>'],
+    report: ['MY REPORT', '<span>나의 공연 생활 리포트</span>']
+  }[t] || ['after act.', ''];
+  $('bnTitle').textContent = B[0]; $('bnTitle').classList.toggle('long', B[0].length > 11);
+  $('bnSub').innerHTML = B[1];
+  $('bnSign').textContent = who && (t === 'mine' || t === 'actor') ? who : '';
+  $('hero').dataset.tab = t;
+}
+$('qPhoto').addEventListener('click', () => $('upbtn').click());
+$('calAdd').addEventListener('click', () => openForm('mine'));
+$('qDay').addEventListener('click', () => $('dayAi').click());
+
 /* ================= 사진첩 ================= */
 let abIdx = 0, abLock = 0;
 function openAlbum() {
@@ -1481,6 +1516,7 @@ function setTab(t) {
   $('fab').hidden = !['mine', 'actor'].includes(t);
   $('fab').setAttribute('aria-label', t === 'actor' ? '회차 추가' : '내 일정 추가');
   if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+  try { setBanner(); } catch (e) {}
   window.scrollTo(0, 0);
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
