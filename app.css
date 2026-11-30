@@ -637,3 +637,4 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
  .day.hasph .dots{margin-top:auto}
  .day{justify-content:flex-start}
 }
+.wki .t{color:var(--ink)}

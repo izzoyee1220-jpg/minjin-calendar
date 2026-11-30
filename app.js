@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 20;
+const APP_V = 21;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -270,7 +270,7 @@ function renderChips() {
 function gridHTML(y, m, withMine, withActor, fav) {
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const spans = withMine ? events.filter(e => e.end && shown.has(e.type)).map(e => ({id: 'm:' + e.id, start: e.date, end: e.end, title: e.title, c: colorOfE(e)}))
-    : fav ? wkItems(fav).map(w => ({id: `w:${w.doc}:${w.idx}`, start: w.date, end: wkEnd(w), title: '✨ ' + w.title, c: 'var(--kh)'})) : [];
+    : fav ? wkItems(fav).map(w => ({id: `w:${w.doc}:${w.idx}`, start: w.date, end: wkEnd(w), title: '✨ ' + w.title, c: wkColor(w, fav)})) : [];
   const weekLanes = [];
   const lanesFor = wi => {
     if (weekLanes[wi]) return weekLanes[wi];
@@ -301,11 +301,11 @@ function gridHTML(y, m, withMine, withActor, fav) {
       }
       inner += '</span>';
     }
-    if (h) inner += `<span class="h">${h}</span>`;
     for (const s of runs) {
       const st = key === s.start || wd === 0 || d === 1, en = key === s.end || wd === 6 || d === days;
       inner += `<span class="run${st ? ' s' : ''}${en ? ' e' : ''}" style="--c:${s.color}">${st ? esc(s.title) : '&nbsp;'}</span>`;
     }
+    if (h) inner += `<span class="h">${h}</span>`;
     const cap = withMine ? 2 : 3;
     inner += ps.slice(0, cap).map(p => `<span class="aev" style="--c:${colorOfP(p)}">${esc(p.time)} ${esc(perfTitle(p))}</span>`).join('');
     inner += evs.slice(0, 2).map(e => `<span class="ev" style="--c:${colorOfE(e)}">${esc(e.title)}</span>`).join('');
@@ -414,6 +414,7 @@ function wkItems(fav) {
   for (const [id, n] of Object.entries(aiNotes)) if (id.startsWith(`wk-${fav}-`) && Array.isArray(n.items)) n.items.forEach((x, i) => out.push({...x, doc: id, idx: i}));
   return out;
 }
+const wkColor = (w, fav) => { const t = S(w.show).replace(/\s/g, ''); const sh = t && shows.find(s => (!fav || s.actor === fav) && s.title.replace(/\s/g, '') === t); return sh ? sh.color : 'var(--kh)'; };
 const wkEnd = x => isDate(x.end) && x.end > x.date ? x.end : x.date;
 const wkOn = (d, fav) => wkItems(fav).filter(x => x.date <= d && d <= wkEnd(x)).sort((a, b) => S(a.time).localeCompare(S(b.time)));
 const okUrl = u => /^https?:\/\/[^\s"'<>]+$/.test(S(u)) ? S(u) : '';
@@ -422,7 +423,7 @@ function wkItem(w, showDate) {
   const when = multi ? `${md(w.date)}<small>~ ${md(wkEnd(w))}${w.time ? ' ' + esc(w.time) : ''}</small>`
     : showDate ? `${md(w.date)}<small>${wdOf(w.date)}요일${w.time ? ' ' + esc(w.time) : ''}</small>` : esc(w.time || '종일');
   return `<li class="item wki"><div class="when">${when}</div><div><div class="t">✨ ${esc(w.title)}</div>` +
-    `<div class="meta">${multi ? `<span class="wkper">기간 ${md(w.date)}(${wdOf(w.date)}) – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})</span>` : ''}${w.show ? `<span>${esc(w.show)}</span>` : ''}</div>${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
+    `<div class="meta">${multi ? `<span class="wkper">기간 ${md(w.date)}(${wdOf(w.date)}) – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})</span>` : ''}${w.show ? `<span><span class="dot" style="background:${wkColor(w, '')}"></span> ${esc(w.show)}</span>` : ''}</div>${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
     `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a>` : ''}</div>` +
     `<div class="iacts"><button class="btn ghost" data-wkedit="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 수정">수정</button><button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></div></li>`;
 }
@@ -1216,9 +1217,9 @@ function openBar(key) {
     body = `<p><span class="dot" style="background:${c}"></span> ${esc(sh ? sh.title : typeOf(ev.type).name)}${ev.place ? ' · ' + esc(ev.place) : ''}</p>${ev.memo ? `<p class="bm">${esc(ev.memo)}</p>` : ''}`;
   } else {
     const idx = +rest.pop(), id = rest.join(':'), n = aiNotes[id], w = n?.items?.[idx]; if (!w) return;
-    barCur = {k, w: {...w, doc: id, idx}}; c = 'var(--kh)'; t = '✨ ' + w.title;
+    barCur = {k, w: {...w, doc: id, idx}}; c = wkColor(w, ''); t = '✨ ' + w.title;
     per = `${md(w.date)}(${wdOf(w.date)})${wkEnd(w) !== w.date ? ` – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})` : ''}${w.time ? ' · ' + w.time : ''}`;
-    body = `${w.show ? `<p>${esc(w.show)}</p>` : ''}${w.detail ? `<p class="bm">${esc(w.detail)}</p>` : ''}${okUrl(w.url) ? `<p><a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a></p>` : ''}`;
+    body = `${w.show ? `<p><span class="dot" style="background:${c}"></span> ${esc(w.show)}</p>` : ''}${w.detail ? `<p class="bm">${esc(w.detail)}</p>` : ''}${okUrl(w.url) ? `<p><a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a></p>` : ''}`;
   }
   $('barcolor').style.background = c; $('bartitle').textContent = t; $('barper').textContent = per; $('barbody').innerHTML = body;
   $('barsheet').classList.add('open');
