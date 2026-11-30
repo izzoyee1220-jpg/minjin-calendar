@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body data-tab="mine">
 
@@ -58,7 +58,9 @@
   <!-- 내 일정 -->
   <div id="v-mine">
     <div class="main">
-      <figure class="photo"><img id="mimg" alt="이달의 사진"><span class="tag" id="mtag"></span></figure>
+      <figure class="photo" id="hero"><img id="mimg" alt="이달의 사진" role="button" tabindex="0" aria-label="사진첩 열기"><span class="tag" id="mtag"></span>
+        <button type="button" class="patbtn" id="patbtn" aria-label="복복 쓰다듬기">🫳</button><span class="patcnt" id="patcnt"></span><div class="patfx" id="patfx" aria-hidden="true"></div>
+        <span class="herohint">눌러서 사진첩 보기</span></figure>
       <section class="cal" aria-label="달력">
         <div class="calhead">
           <h2 id="mtitle"></h2>
@@ -370,6 +372,12 @@
   </form>
 </div>
 
+<div class="album" id="album" role="dialog" aria-modal="true" aria-label="사진첩">
+  <div class="abtop"><div class="abttl"><b id="abmonth"></b><small id="abno"></small></div><button type="button" class="abx" id="abclose" aria-label="사진첩 닫기">✕</button></div>
+  <div class="abtrack" id="abtrack"></div>
+  <div class="abthumbs" id="abthumbs" role="tablist" aria-label="달 고르기"></div>
+  <div class="abbot"><button type="button" class="btn" id="abprev" aria-label="이전 달">‹</button><button type="button" class="btn pri" id="abgo">이 달 달력 보기</button><button type="button" class="btn" id="abnext" aria-label="다음 달">›</button></div>
+</div>
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="사진 보기">
   <img id="lbimg" alt="">
   <div class="lbcount" id="lbcount"></div>
@@ -382,6 +390,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=30"></script>
+<script type="module" src="app.js?v=31"></script>
 </body>
 </html>

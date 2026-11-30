@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 30;
+const APP_V = 31;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -1276,7 +1276,7 @@ $('fvdel').addEventListener('click', async () => {
 $('fvcancel').addEventListener('click', closeFav);
 
 /* ================= global clicks & keys ================= */
-const sheets = {gsheet: () => closeGs(), barsheet: () => closeBar(), rsheet: () => { $('rsheet').classList.remove('open'); rv = null; }, jsheet: () => { $('jsheet').classList.remove('open'); dj = null; }, sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
+const sheets = {album: () => closeAlbum(), gsheet: () => closeGs(), barsheet: () => closeBar(), rsheet: () => { $('rsheet').classList.remove('open'); rv = null; }, jsheet: () => { $('jsheet').classList.remove('open'); dj = null; }, sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
 for (const [id, fn] of Object.entries(sheets)) $(id).addEventListener('click', e => { if (e.target === $(id)) fn(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') for (const [id, fn] of Object.entries(sheets)) if ($(id).classList.contains('open')) fn();
@@ -1372,6 +1372,72 @@ async function castFor(m) {
   }
   closeGs(); openBulk(sh.id);
 }
+
+/* ================= 사진첩 ================= */
+let abIdx = 0, abLock = 0;
+function openAlbum() {
+  const y = view.getFullYear();
+  $('abtrack').innerHTML = EN.map((n, i) => `<figure class="abslide"><img src="p${pad(PHOTO[i + 1])}.jpg" alt="${i + 1}월 사진" loading="lazy" style="object-position:${POS[i + 1]}"></figure>`).join('');
+  $('abthumbs').innerHTML = EN.map((n, i) => `<button type="button" role="tab" data-ab="${i}" aria-label="${i + 1}월"><img src="p${pad(PHOTO[i + 1])}.jpg" alt="" loading="lazy" style="object-position:${POS[i + 1]}"><span>${i + 1}</span></button>`).join('');
+  $('album').dataset.y = y;
+  $('album').classList.add('open'); document.body.classList.add('noscroll');
+  abGo(view.getMonth(), false);
+}
+function abGo(i, smooth = true) {
+  abIdx = (i + 12) % 12;
+  const t = $('abtrack'); clearTimeout(abLock); abLock = setTimeout(() => { abLock = 0; }, smooth ? 700 : 50);
+  t.scrollTo({left: abIdx * t.clientWidth, behavior: smooth ? 'smooth' : 'auto'});
+  abLabel();
+}
+function abLabel() {
+  $('abmonth').textContent = EN[abIdx].toUpperCase();
+  $('abno').textContent = `${$('album').dataset.y} · ${abIdx + 1}월 · No. ${abIdx + 1}`;
+  for (const b of document.querySelectorAll('[data-ab]')) { const on = +b.dataset.ab === abIdx; b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({block: 'nearest', inline: 'center', behavior: 'smooth'}); }
+}
+const closeAlbum = () => { $('album').classList.remove('open'); document.body.classList.remove('noscroll'); };
+let abT = 0;
+$('abtrack').addEventListener('scroll', () => { clearTimeout(abT); abT = setTimeout(() => { if (abLock || !$('abtrack').clientWidth) return; const i = Math.max(0, Math.min(11, Math.round($('abtrack').scrollLeft / $('abtrack').clientWidth))); if (i !== abIdx) { abIdx = i; abLabel(); } }, 80); });
+$('abthumbs').addEventListener('click', e => { const b = e.target.closest('[data-ab]'); if (b) abGo(+b.dataset.ab); });
+$('abprev').addEventListener('click', () => abGo(abIdx - 1));
+$('abnext').addEventListener('click', () => abGo(abIdx + 1));
+$('abclose').addEventListener('click', closeAlbum);
+$('abgo').addEventListener('click', () => { view = new Date(+$('album').dataset.y, abIdx, 1); closeAlbum(); renderMonth(); setTab('mine'); });
+$('mimg').addEventListener('click', openAlbum);
+$('mimg').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAlbum(); } });
+document.addEventListener('keydown', e => {
+  if (!$('album').classList.contains('open')) return;
+  if (e.key === 'Escape') closeAlbum();
+  if (e.key === 'ArrowLeft') abGo(abIdx - 1);
+  if (e.key === 'ArrowRight') abGo(abIdx + 1);
+});
+
+/* ================= 복복 게임 ================= */
+let patN = +store.get('mj-pat', 0) || 0, patTimes = [];
+const PAT_WORDS = ['복', '복', '복', '복복', '쓰담', '복!'];
+const PAT_MILESTONES = {10: '복복 10번! 몸풀기 끝 ✋', 50: '복복 50번! 손바닥 따끈 🔥', 100: '복복 100번 달성 🎉', 300: '복복 300번… 진정한 복복러 👑', 1000: '복복 1000번!! 전설의 손 🫳✨'};
+function patLabel() { $('patcnt').textContent = patN ? `복복 ${patN.toLocaleString('ko-KR')}` : ''; }
+function pat(e) {
+  e.stopPropagation();
+  patN++; store.set('mj-pat', patN); patLabel();
+  const now = Date.now(); patTimes = patTimes.filter(t => now - t < 1200); patTimes.push(now);
+  const combo = patTimes.length;
+  const btn = $('patbtn'); btn.classList.remove('pat'); void btn.offsetWidth; btn.classList.add('pat');
+  $('hero').classList.remove('squish'); void $('hero').offsetWidth; $('hero').classList.add('squish');
+  const fx = $('patfx'), w = document.createElement('span');
+  w.className = 'patword' + (combo >= 5 ? ' big' : '');
+  w.textContent = combo >= 8 ? '복복복복!!' : combo >= 5 ? '복복복!' : PAT_WORDS[Math.floor(Math.random() * PAT_WORDS.length)];
+  w.style.left = (35 + Math.random() * 30) + '%'; w.style.top = (8 + Math.random() * 18) + '%'; w.style.setProperty('--r', (Math.random() * 30 - 15) + 'deg');
+  fx.append(w); setTimeout(() => w.remove(), 900);
+  if (combo >= 3) for (let k = 0; k < Math.min(combo - 2, 4); k++) {
+    const h = document.createElement('span'); h.className = 'patheart'; h.textContent = ['💕', '💗', '✨', '💖'][k % 4];
+    h.style.left = (25 + Math.random() * 50) + '%'; h.style.top = (20 + Math.random() * 30) + '%'; h.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px');
+    fx.append(h); setTimeout(() => h.remove(), 1100);
+  }
+  if (PAT_MILESTONES[patN]) toast(PAT_MILESTONES[patN], false);
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) {}
+}
+$('patbtn').addEventListener('click', pat);
+patLabel();
 
 /* ================= bar popup ================= */
 let barCur = null;
