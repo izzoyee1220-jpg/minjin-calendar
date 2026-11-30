@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 36;
+const APP_V = 37;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -1691,3 +1691,15 @@ $('f-cat').addEventListener('input', () => { const c = userCats().get($('f-cat')
 renderChips();
 setTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// 새 버전이 올라왔는데 폰이 예전 파일을 붙잡고 있으면, 저장해 둔 파일을 비우고 새로 받아요.
+(async () => {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'}); if (!r.ok) return;
+    const v = Number((await r.json()).v) || 0; if (v <= APP_V) return;
+    const k = 'mj-upd-' + v; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1');
+    console.log('[update] 새 버전', v, '현재', APP_V);
+    try { for (const c of await caches.keys()) await caches.delete(c); } catch (e) {}
+    try { for (const g of await navigator.serviceWorker.getRegistrations()) await g.unregister(); } catch (e) {}
+    location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + v + '&r=' + Date.now() + location.hash);
+  } catch (e) {}
+})();
