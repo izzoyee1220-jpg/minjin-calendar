@@ -13,7 +13,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 22;
+const APP_V = 23;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -37,7 +37,7 @@ const PALETTE = ['#FF2D55', '#0A6CDB', '#34C759', '#FF9500', '#30B0C7', '#FF3B30
 const EMOJIS = ['🐰', '🐻', '🐱', '🐶', '🦊', '🐼', '🐥', '🐧', '🐸', '🐹', '🦄', '🐳', '🌷', '🌻', '🍓', '🍒', '🍀', '⭐', '🌙', '☁️', '🎀', '💙', '💗', '💚', '🧸', '🎭', '🎬', '🎧'];
 const typeOf = k => TYPES.find(t => t.k === k) || TYPES[5];
 const PHOTO = {1: 6, 2: 7, 3: 1, 4: 5, 5: 11, 6: 9, 7: 3, 8: 8, 9: 10, 10: 4, 11: 2, 12: 9};
-const POS = {1: '50% 18%', 2: '50% 20%', 3: '50% 24%', 4: '50% 12%', 5: '50% 38%', 6: '50% 24%', 7: '56% 45%', 8: '30% 45%', 9: '56% 40%', 10: '50% 14%', 11: '50% 34%', 12: '50% 24%'};
+const POS = {1: '50% 18%', 2: '50% 20%', 3: '50% 24%', 4: '50% 12%', 5: '50% 38%', 6: '50% 24%', 7: '56% 45%', 8: '30% 45%', 9: '56% 40%', 10: '50% 14%', 11: '50% 4%', 12: '50% 24%'};
 const EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const HOL = {'2026-12-25': '성탄절', '2027-01-01': '신정', '2027-02-06': '설날 연휴', '2027-02-07': '설날', '2027-02-08': '설날 연휴', '2027-02-09': '대체공휴일',
   '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체공휴일', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
