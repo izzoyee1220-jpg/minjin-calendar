@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 27;
+const APP_V = 28;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -54,7 +54,7 @@ const now = new Date(), today = ymd(now);
 let view = new Date(now.getFullYear(), now.getMonth(), 1), aview = new Date(view), smonth = new Date(view);
 let selected = today;
 let me = null, profile = null;
-let sharedEv = [], events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true};
+let allActors = [], rdy = {ev: false, pr: false, ac: false}, sharedEv = [], events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true, favIds: null};
 let friendEvents = {}, friendSubs = {}, people = {};
 let shown = new Set(TYPES.map(t => t.k));
 let showPast = false, curFav = store.get('mj-fav', ''), curPerson = '';
@@ -155,7 +155,7 @@ function stopAll() {
   for (const u of unsubs) { try { u(); } catch (e) {} }
   unsubs = [];
   for (const f of Object.keys(friendSubs)) { try { friendSubs[f](); } catch (e) {} }
-  friendSubs = {}; friendEvents = {}; events = []; photos = []; friendDocs = []; profile = null; people = {};
+  rdy = {ev: false, pr: false, ac: false}; prefs.favIds = null; favs = []; friendSubs = {}; friendEvents = {}; events = []; photos = []; friendDocs = []; profile = null; people = {};
 }
 async function ensureSeed() {
   try {
@@ -178,6 +178,7 @@ function startListeners() {
   }, () => {}));
   unsubs.push(onSnapshot(P.events(uid), {includeMetadataChanges: true}, snap => {
     events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), end: isDate(S(v.end)) && S(v.end) > S(v.date) ? S(v.end) : '', time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show), price: Math.max(0, Math.min(1e7, Number(v.price) || 0)), rating: Math.max(0, Math.min(5, Math.round(Number(v.rating) || 0)))}; }).filter(e => isDate(e.date));
+    if (!snap.metadata?.fromCache) rdy.ev = true; syncFavs();
     $('status').textContent = snap.metadata.hasPendingWrites ? '저장 중…' : snap.metadata.fromCache ? '오프라인 · 연결되면 저장돼요' : '저장됨';
     render();
   }, () => { $('status').textContent = '불러오지 못했어요'; }));
@@ -185,7 +186,7 @@ function startListeners() {
     photos = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), src: S(v.src), poster: !!v.poster, createdAt: Number(v.createdAt) || 0}; }).filter(p => isDate(p.date) && okImg(p.src));
     renderMonth(); renderDay(); renderTickets();
   }, () => {}));
-  unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
+  unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), {includeMetadataChanges: true}, snap => {
     const notes = {};
     for (const d of snap.docs) if (d.id !== 'main') notes[d.id] = d.data();
     aiNotes = notes; migrateWk();
@@ -193,7 +194,8 @@ function startListeners() {
     const v = md0 ? md0.data() : {};
     const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
     const o = {}; for (const k of Object.keys(fr)) o[k] = {emoji: S(fr[k]?.emoji).slice(0, 8) || '🙂', on: fr[k]?.on !== false};
-    prefs = {friends: o, showActor: v.showActor !== false, showFriends: v.showFriends !== false};
+    prefs = {friends: o, showActor: v.showActor !== false, showFriends: v.showFriends !== false, favIds: Array.isArray(v.favIds) ? v.favIds.map(S).filter(Boolean) : null};
+    if (!snap.metadata?.fromCache) rdy.pr = true; syncFavs();
     render();
   }, () => {}));
   unsubs.push(onSnapshot(P.friends(uid), snap => {
@@ -201,7 +203,8 @@ function startListeners() {
     loadPeople(friendDocs.map(f => f.id)); syncFriendSubs(); render();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'catalog_actors'), snap => {
-    favs = snap.docs.map(d => ({id: d.id, name: S(d.data().name), order: Number(d.data().order) || 0})).filter(f => f.name).sort((a, b) => a.order - b.order);
+    allActors = snap.docs.map(d => ({id: d.id, name: S(d.data().name), order: Number(d.data().order) || 0})).filter(f => f.name).sort((a, b) => a.order - b.order);
+    rdy.ac = true; syncFavs();
     render();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'catalog_shows'), snap => {
@@ -254,6 +257,19 @@ $('pform').addEventListener('submit', async e => {
 /* ================= lookups ================= */
 const showOf = id => shows.find(s => s.id === id);
 const favOf = id => favs.find(f => f.id === id);
+const actorOf = id => allActors.find(a => a.id === id);
+const actorByName = n => allActors.find(a => a.name === n);
+// 계정마다 애정배우가 따로예요 (prefs/main.favIds). 배우 정보 자체는 모두 같이 써요.
+function syncFavs() {
+  if (prefs.favIds == null && rdy.ev && rdy.pr && rdy.ac && me) {
+    prefs.favIds = [...new Set(events.map(e => e.fav).filter(id => allActors.some(a => a.id === id)))];
+    savePrefs();
+  }
+  const ids = prefs.favIds || [];
+  favs = allActors.filter(a => ids.includes(a.id));
+}
+async function addFavId(id) { prefs.favIds = [...new Set([...(prefs.favIds || []), id])]; syncFavs(); await savePrefs(); }
+async function removeFavId(id) { prefs.favIds = (prefs.favIds || []).filter(x => x !== id); syncFavs(); await savePrefs(); }
 const colorOfE = e => e.show && showOf(e.show) ? showOf(e.show).color : typeOf(e.type).c;
 const colorOfP = p => showOf(p.show)?.color || '#0A6CDB';
 const byTime = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
@@ -264,8 +280,8 @@ const favByName = n => favs.find(f => f.name === n);
 function matchPerf(p, key) {
   if (!key) return true;
   if (key === '*') return favs.some(f => matchPerf(p, f.id));
-  if (key.startsWith('p:')) { const n = key.slice(2), f = favByName(n); return p.cast.some(c => c.name === n) || (!!f && p.actor === f.id); }
-  const n = favOf(key)?.name; return p.actor === key || (!!n && p.cast.some(c => c.name === n));
+  if (key.startsWith('p:')) { const n = key.slice(2), f = actorByName(n); return p.cast.some(c => c.name === n) || (!!f && p.actor === f.id); }
+  const n = actorOf(key)?.name; return p.actor === key || (!!n && p.cast.some(c => c.name === n));
 }
 const perfsOn = (d, fav) => perfs.filter(p => p.date === d && matchPerf(p, fav)).sort(byTime);
 const VCOLORS = ['#8E6CC8', '#C8742E', '#2E8C7A', '#C84E7A', '#5A7AC8', '#8C8C2E'];
@@ -273,7 +289,7 @@ function showsFor(key) {
   if (!key) return shows;
   if (key === '*') return shows.filter(s => favs.some(f => showsFor(f.id).includes(s)));
   const ids = new Set(perfs.filter(p => matchPerf(p, key)).map(p => p.show));
-  const owner = key.startsWith('p:') ? favByName(key.slice(2))?.id : key;
+  const owner = key.startsWith('p:') ? actorByName(key.slice(2))?.id : key;
   const out = shows.filter(s => ids.has(s.id) || (owner && s.actor === owner));
   if (key.startsWith('p:')) {
     const n = key.slice(2), have = new Set(out.map(s => s.title.replace(/\s/g, '')));
@@ -363,7 +379,7 @@ function mineItem(e, showDate) {
 }
 function perfItem(p, ctx) {
   const when = ctx === 'day' ? esc(p.time || '종일') : `${md(p.date)}<small>${wdOf(p.date)}요일${p.time ? ' ' + esc(p.time) : ''}</small>`;
-  return `<li class="item actor"><div class="when">${when}</div><div><div class="t">${esc(perfTitle(p))}${ctx === 'mine' && favOf(p.actor) ? ` · ${esc(favOf(p.actor).name)}` : ''}</div>` +
+  return `<li class="item actor"><div class="when">${when}</div><div><div class="t">${esc(perfTitle(p))}${ctx === 'mine' && actorOf(p.actor) ? ` · ${esc(actorOf(p.actor).name)}` : ''}</div>` +
     `<div class="meta"><span><span class="dot" style="background:${colorOfP(p)}"></span> ${esc(castText(p) || '캐스팅 미정')}</span></div>` +
     (p.note ? `<div class="memo">${esc(p.note)}</div>` : '') +
     `</div><button class="btn ghost" data-edit="p:${esc(p.id)}" aria-label="회차 수정">수정</button></li>`;
@@ -421,7 +437,7 @@ function renderActor() {
 /* 배우 검색 */
 function roleOf(s, n) {
   const r = new Set(); for (const p of perfs) if (p.show === s.id) for (const c of p.cast) if (c.name === n && c.role) r.add(c.role);
-  return r.size ? [...r].join('·') + ' 역' : (favByName(n)?.id === s.actor ? s.role : '');
+  return r.size ? [...r].join('·') + ' 역' : (actorByName(n)?.id === s.actor ? s.role : '');
 }
 function allPeople() {
   const cnt = new Map();
@@ -596,7 +612,7 @@ function syncFriendSubs() {
   }
 }
 async function savePrefs() {
-  try { await setDoc(P.prefs(me.uid), {friends: prefs.friends, showActor: prefs.showActor, showFriends: prefs.showFriends}); }
+  try { await setDoc(P.prefs(me.uid), {friends: prefs.friends, showActor: prefs.showActor, showFriends: prefs.showFriends, ...(prefs.favIds ? {favIds: prefs.favIds} : {})}); }
   catch (e) { toast('설정을 저장하지 못했어요', false); }
 }
 function frow(id, actions, icon) {
@@ -682,7 +698,7 @@ function analyze(views) {
   for (const e of views) {
     const sc = e.rating || 3, price = e.price || 0;
     money += price; if (e.rating) { rated++; rsum += e.rating; }
-    const sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
+    const sh = showOf(e.show), fv = actorOf(e.fav || sh?.actor);
     let cast = castOfView(e);
     if (!cast || !cast.length) { if (fv) { cast = [{name: fv.name, role: (sh?.role || '').replace(/ 역.*$/, '')}]; partial++; } else { unknown++; cast = []; } }
     for (const c of cast) {
@@ -1117,7 +1133,7 @@ $('rgo').addEventListener('click', async () => {
   if (!rv || rv.busy) return;
   const e = events.find(x => x.id === rv.id), text = $('r-text').value.trim();
   if (!text) { $('rerr').textContent = '후기를 먼저 적어 주세요.'; return; }
-  const sh = showOf(e.show), fv = favOf(e.fav || sh?.actor);
+  const sh = showOf(e.show), fv = actorOf(e.fav || sh?.actor);
   const prompt = `너는 같이 공연 덕질하는 다정한 친구야. 친구가 방금 쓴 관극 후기를 읽고 반응해 줘.
 규칙: 반말 말고 친근한 존댓말. 4~6문장. 후기에서 인상 깊었던 장면이나 감정을 구체적으로 짚어서 공감하고, 한 가지는 같이 궁금해하거나 다음 관극을 기대하는 말로 끝내.
 후기에 없는 장면이나 사실을 지어내지 마. 배우 이름은 아래 캐스팅이나 후기에 나온 이름만 써. 이모지는 1~2개만.
@@ -1230,13 +1246,18 @@ $('fvform').addEventListener('submit', async e => {
   e.preventDefault();
   const f = fvform; if (!f) return;
   const name = $('fv-name').value.trim().slice(0, 30); if (!name) { $('fverr').textContent = '이름을 입력해 주세요.'; return; }
-  try { await setDoc(doc(db, 'catalog_actors', f.id), {name, order: f.ev?.order || Date.now()}); curFav = f.id; store.set('mj-fav', curFav); curPerson = ''; closeFav(); render(); }
+  try {
+    const ex = !f.ev && actorByName(name), id = ex ? ex.id : f.id;
+    if (!ex) await setDoc(doc(db, 'catalog_actors', id), {name, order: f.ev?.order || Date.now()});
+    if (!f.ev) await addFavId(id);
+    curFav = id; store.set('mj-fav', curFav); curPerson = ''; closeFav(); render();
+  }
   catch (err) { $('fverr').textContent = failMsg(); }
 });
 $('fvdel').addEventListener('click', async () => {
   const f = fvform; if (!f?.ev) return;
-  if ($('fvdel').dataset.arm !== '1') { $('fvdel').dataset.arm = '1'; $('fvdel').textContent = '한 번 더 누르면 해제'; return; }
-  try { await deleteDoc(doc(db, 'catalog_actors', f.id)); closeFav(); } catch (err) { $('fverr').textContent = failMsg(); }
+  if ($('fvdel').dataset.arm !== '1') { $('fvdel').dataset.arm = '1'; $('fvdel').textContent = '한 번 더 누르면 해제 (내 목록에서만 빠져요)'; return; }
+  try { await removeFavId(f.id); closeFav(); render(); } catch (err) { $('fverr').textContent = failMsg(); }
 });
 $('fvcancel').addEventListener('click', closeFav);
 
@@ -1264,7 +1285,7 @@ document.addEventListener('click', e => {
   if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); curPerson = ''; renderActor(); renderActorCal(); return; }
   const pc = e.target.closest('#favs [data-person]');
   if (pc) { curPerson = ''; renderActor(); renderActorCal(); return; }
-  if (e.target.closest('#favFromPerson')) { openFav(null); $('fv-name').value = curPerson; return; }
+  if (e.target.closest('#favFromPerson')) { const ex = actorByName(curPerson); if (ex) { addFavId(ex.id).then(() => { curFav = ex.id; store.set('mj-fav', curFav); curPerson = ''; render(); toast('애정배우로 등록했어요', false); }); } else { openFav(null); $('fv-name').value = curPerson; } return; }
   const vc = e.target.closest('[data-gscastv]');
   if (vc) { const m = MUSICALS.find(x => x.title === vc.dataset.gscastv); if (m) castFor(m); return; }
   const sc = e.target.closest('[data-show]');
