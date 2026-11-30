@@ -923,3 +923,14 @@ button,input,select,textarea{font-family:inherit}
 .tabs .in{width:100%!important;box-sizing:border-box}
 @media(min-width:861px){.tabs button{flex:0 1 150px!important}.tabs .in{justify-content:center!important;gap:8px}.main{max-width:1000px}}
 .banner{border:0!important;outline:0;background:#3A2A66;box-shadow:0 10px 30px rgba(58,42,102,.18);isolation:isolate;-webkit-mask-image:-webkit-radial-gradient(white,black)}
+/* 일정 종류 색 고르기 */
+.ccolors{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.csw{width:28px;height:28px;border-radius:50%;border:0;background:var(--c);cursor:pointer;padding:0;position:relative;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.csw[aria-checked=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--c)}
+.csw[aria-checked=true]::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:800}
+.cpick{background:#fff;box-shadow:inset 0 0 0 1.5px var(--lav3);display:grid;place-items:center;color:var(--pp);font-weight:700;font-size:15px;overflow:hidden}
+.cpick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.fview{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;font-size:14px!important;color:var(--ink)!important;margin:2px 0 6px}
+.fview input{width:18px;height:18px;accent-color:var(--pp)}
+.fview small{color:var(--muted);font-size:11.5px}
+.form .fview input[type=checkbox]{-webkit-appearance:checkbox;appearance:auto;width:18px!important;height:18px!important;min-height:0!important;padding:0!important;margin:0;border:0!important;flex:none;box-shadow:none!important;background:none!important}

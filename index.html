@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600;1,700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="app.css?v=33">
+<link rel="stylesheet" href="app.css?v=34">
 </head>
 <body data-tab="mine">
 
@@ -246,12 +246,19 @@
       <label>끝나는 날 (연속 일정일 때만)<input id="f-end" type="date"></label>
       <span class="fhint">며칠 동안 이어지는 일정이면 끝나는 날을 골라요. 달력에 막대로 쭉 이어져요.</span>
     </div>
-    <div class="row" id="f-row2">
-      <label>종류<select id="f-type"></select></label>
-      <label>장소<input id="f-place" maxlength="60" placeholder="공연장 등"></label>
+    <div id="f-row2">
+      <div class="row">
+        <label>종류 이름<input id="f-cat" maxlength="20" list="f-catlist" placeholder="예: 공연, 알바, 생일" autocomplete="off"></label>
+        <label>장소<input id="f-place" maxlength="60" placeholder="공연장 등"></label>
+      </div>
+      <datalist id="f-catlist"></datalist>
+      <div class="flabel">색</div>
+      <div class="ccolors" id="f-colors" role="radiogroup" aria-label="일정 색"></div>
+      <label class="fview"><input type="checkbox" id="f-view"> 🎟 관람 기록이에요 <small>(티켓북·리포트에 들어가요)</small></label>
+      <input type="hidden" id="f-type" value="etc">
     </div>
     <div class="row" id="f-row3">
-      <label>티켓 가격 (원)<input id="f-price" type="number" inputmode="numeric" min="0" max="10000000" step="1000" placeholder="예: 66000"></label>
+      <label>티켓 가격 (원)<input id="f-price" type="number" inputmode="numeric" min="0" max="10000000" step="1" placeholder="예: 66500"></label>
       <div><div class="flabel">만족도</div><div class="stars" id="f-stars" role="radiogroup" aria-label="만족도"></div></div>
     </div>
     <label><span id="f-memol">메모</span><textarea id="f-memo" rows="3" maxlength="500"></textarea></label>
@@ -400,6 +407,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=33"></script>
+<script type="module" src="app.js?v=34"></script>
 </body>
 </html>

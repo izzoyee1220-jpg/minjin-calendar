@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 33;
+const APP_V = 34;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -37,6 +37,10 @@ const TYPES = [
 const PALETTE = ['#FF2D55', '#0A6CDB', '#34C759', '#FF9500', '#30B0C7', '#FF3B30', '#1C1C1E', '#A2845E'];
 const EMOJIS = ['🐰', '🐻', '🐱', '🐶', '🦊', '🐼', '🐥', '🐧', '🐸', '🐹', '🦄', '🐳', '🌷', '🌻', '🍓', '🍒', '🍀', '⭐', '🌙', '☁️', '🎀', '💙', '💗', '💚', '🧸', '🎭', '🎬', '🎧'];
 const typeOf = k => TYPES.find(t => t.k === k) || TYPES[5];
+const CCOLORS = ['#7B4FD0', '#EC6A9C', '#FF3B30', '#FF9500', '#F2C200', '#34C759', '#30B0C7', '#0A6CDB', '#5856D6', '#A2845E', '#1C1C1E', '#8E8E93'];
+// 일정 종류는 사용자가 직접 정해요 (cat 이름 + color). 예전 일정은 옛 종류 이름/색으로 보여요.
+const catOf = e => S(e.cat).trim() || typeOf(e.type).name;
+const userCats = () => { const m = new Map(); for (const e of [...events].sort((a, b) => (a.at || 0) - (b.at || 0))) m.set(catOf(e), /^#[0-9A-Fa-f]{6}$/.test(e.color) ? e.color : (e.show && showOf(e.show) ? showOf(e.show).color : typeOf(e.type).c)); return m; };
 const PHOTO = {1: 6, 2: 7, 3: 1, 4: 5, 5: 11, 6: 9, 7: 3, 8: 8, 9: 10, 10: 4, 11: 2, 12: 9};
 const POS = {1: '50% 18%', 2: '50% 20%', 3: '50% 24%', 4: '50% 12%', 5: '50% 38%', 6: '50% 24%', 7: '56% 45%', 8: '30% 45%', 9: '56% 40%', 10: '50% 14%', 11: '50% 4%', 12: '50% 24%'};
 const EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -56,7 +60,7 @@ let selected = today;
 let me = null, profile = null;
 let allActors = [], rdy = {ev: false, pr: false, ac: false}, sharedEv = [], events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true, favIds: null};
 let friendEvents = {}, friendSubs = {}, people = {};
-let shown = new Set(TYPES.map(t => t.k));
+let hiddenCats = new Set();
 let showPast = false, curFav = store.get('mj-fav', ''), curPerson = '';
 let form = null, sform = null, fvform = null, lastDeleted = null, toastTimer = 0;
 let lbList = [], lbIdx = 0, delArm = false, emojiOpen = '';
@@ -177,7 +181,7 @@ function startListeners() {
     if (profile && $('psheet').classList.contains('open') && $('pcancel').hidden) $('psheet').classList.remove('open');
   }, () => {}));
   unsubs.push(onSnapshot(P.events(uid), {includeMetadataChanges: true}, snap => {
-    events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), end: isDate(S(v.end)) && S(v.end) > S(v.date) ? S(v.end) : '', time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show), price: Math.max(0, Math.min(1e7, Number(v.price) || 0)), rating: Math.max(0, Math.min(5, Math.round(Number(v.rating) || 0)))}; }).filter(e => isDate(e.date));
+    events = snap.docs.map(d => { const v = d.data(); return {id: d.id, date: S(v.date), end: isDate(S(v.end)) && S(v.end) > S(v.date) ? S(v.end) : '', time: S(v.time), title: S(v.title), type: S(v.type) || 'etc', cat: S(v.cat).slice(0, 20), color: /^#[0-9A-Fa-f]{6}$/.test(S(v.color)) ? S(v.color) : '', at: Number(v.at) || 0, place: S(v.place), memo: S(v.memo), fav: S(v.fav), show: S(v.show), price: Math.max(0, Math.min(1e7, Number(v.price) || 0)), rating: Math.max(0, Math.min(5, Math.round(Number(v.rating) || 0)))}; }).filter(e => isDate(e.date));
     if (!snap.metadata?.fromCache) rdy.ev = true; syncFavs();
     $('status').textContent = snap.metadata.hasPendingWrites ? '저장 중…' : snap.metadata.fromCache ? '오프라인 · 연결되면 저장돼요' : '저장됨';
     render();
@@ -270,11 +274,11 @@ function syncFavs() {
 }
 async function addFavId(id) { prefs.favIds = [...new Set([...(prefs.favIds || []), id])]; syncFavs(); await savePrefs(); }
 async function removeFavId(id) { prefs.favIds = (prefs.favIds || []).filter(x => x !== id); syncFavs(); await savePrefs(); }
-const colorOfE = e => e.show && showOf(e.show) ? showOf(e.show).color : typeOf(e.type).c;
+const colorOfE = e => /^#[0-9A-Fa-f]{6}$/.test(e.color) ? e.color : e.show && showOf(e.show) ? showOf(e.show).color : typeOf(e.type).c;
 const colorOfP = p => showOf(p.show)?.color || '#0A6CDB';
 const byTime = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
-const mineOn = d => events.filter(e => e.date === d && !e.end && shown.has(e.type)).sort(byTime);
-const mineAll = d => events.filter(e => e.date <= d && d <= (e.end || e.date) && shown.has(e.type)).sort((a, b) => (b.end ? 1 : 0) - (a.end ? 1 : 0) || byTime(a, b));
+const mineOn = d => events.filter(e => e.date === d && !e.end && !hiddenCats.has(catOf(e))).sort(byTime);
+const mineAll = d => events.filter(e => e.date <= d && d <= (e.end || e.date) && !hiddenCats.has(catOf(e))).sort((a, b) => (b.end ? 1 : 0) - (a.end ? 1 : 0) || byTime(a, b));
 // key: 애정배우 id, 'p:이름'(아무 배우), '*'(애정배우 전체), ''(전체)
 const favByName = n => favs.find(f => f.name === n);
 function matchPerf(p, key) {
@@ -305,11 +309,11 @@ const castText = p => p.cast.map(c => `${c.role} ${c.name}`.trim()).join(' · ')
 
 /* ================= render: calendar ================= */
 function renderChips() {
-  $('chips').innerHTML = TYPES.map(t => `<button class="chip" data-k="${t.k}" aria-pressed="${shown.has(t.k)}"><span class="dot" style="background:${t.c}"></span>${t.name}</button>`).join('');
+  $('chips').innerHTML = [...userCats()].map(([n, c]) => `<button class="chip" data-k="${esc(n)}" aria-pressed="${!hiddenCats.has(n)}"><span class="dot" style="background:${c}"></span>${esc(n)}</button>`).join('');
 }
 function gridHTML(y, m, withMine, withActor, fav) {
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
-  const spans = withMine ? events.filter(e => e.end && shown.has(e.type)).map(e => ({id: 'm:' + e.id, start: e.date, end: e.end, title: e.title, c: colorOfE(e)}))
+  const spans = withMine ? events.filter(e => e.end && !hiddenCats.has(catOf(e))).map(e => ({id: 'm:' + e.id, start: e.date, end: e.end, title: e.title, c: colorOfE(e)}))
     : fav ? wkItems(fav).map(w => ({id: `w:${w.id}`, start: w.date, end: wkEnd(w), title: '✨ ' + w.title, c: wkColor(w, fav)})) : [];
   const weekLanes = [];
   const lanesFor = wi => {
@@ -361,6 +365,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
   return html;
 }
 function renderMonth() {
+  renderChips();
   const y = view.getFullYear(), m = view.getMonth();
   $('mtitle').innerHTML = `${y}.${pad(m + 1)}<small>${EN[m]}</small>`;
   $('mimg').src = `p${pad(PHOTO[m + 1])}.jpg`; $('mimg').style.objectPosition = POS[m + 1]; $('mimg').alt = `${m + 1}월 사진`;
@@ -373,7 +378,7 @@ function mineItem(e, showDate) {
   const when = e.end ? `${d.getMonth() + 1}.${d.getDate()}<small>~ ${md(e.end)}${e.time ? ' ' + esc(e.time) : ''}</small>`
     : showDate ? `${d.getMonth() + 1}.${d.getDate()}<small>${WD[d.getDay()]}요일${e.time ? ' ' + esc(e.time) : ''}</small>` : (e.time ? esc(e.time) : '종일');
   return `<li class="item"><div class="when">${when}</div><div><div class="t">${esc(e.title)}${isView(e) && e.date <= today ? '<span class="stamp">관람</span>' : ''}</div>` +
-    `<div class="meta"><span><span class="dot" style="background:${colorOfE(e)}"></span> ${sh ? esc(sh.title) : typeOf(e.type).name}</span>${e.place ? `<span>${esc(e.place)}</span>` : ''}</div>` +
+    `<div class="meta"><span><span class="dot" style="background:${colorOfE(e)}"></span> ${sh ? esc(sh.title) : esc(catOf(e))}</span>${e.place ? `<span>${esc(e.place)}</span>` : ''}</div>` +
     (e.memo ? `<div class="memo">${esc(e.memo)}</div>` : '') +
     (!showDate && isView(e) && aiNotes['review-' + e.id]?.text ? `<div class="memo rv">📝 ${esc(S(aiNotes['review-' + e.id].text).slice(0, 60))}${S(aiNotes['review-' + e.id].text).length > 60 ? '…' : ''}</div>` : '') +
     `</div><div class="iacts">${!showDate && isView(e) ? `<button class="btn ghost" data-review="${esc(e.id)}">후기</button>` : ''}<button class="btn ghost" data-edit="m:${esc(e.id)}" aria-label="${esc(e.title)} 수정">수정</button></div></li>`;
@@ -399,8 +404,8 @@ function renderDay() {
 }
 function renderUpcoming() {
   const q = $('q').value.trim().toLowerCase();
-  let list = events.filter(e => (e.end || e.date) >= today && shown.has(e.type)).sort(byTime);
-  if (q) list = list.filter(e => [e.title, e.place, e.memo, typeOf(e.type).name].join(' ').toLowerCase().includes(q));
+  let list = events.filter(e => (e.end || e.date) >= today && !hiddenCats.has(catOf(e))).sort(byTime);
+  if (q) list = list.filter(e => [e.title, e.place, e.memo, catOf(e)].join(' ').toLowerCase().includes(q));
   $('ulist').innerHTML = list.length ? list.slice(0, 12).map(e => mineItem(e, true)).join('') : `<li class="empty">${q ? '찾는 일정이 없어요.' : '앞으로 잡힌 내 일정이 아직 없어요.'}</li>`;
 }
 
@@ -689,7 +694,7 @@ $('v-friends').addEventListener('change', async e => {
 let per = 'month', ymMode = 'count', rsort = 'count';
 const ymKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const isView = e => !!e.show || ['show', 'concert', 'fan'].includes(e.type);
-const won = n => n >= 10000 ? `${(n / 10000).toFixed(n % 10000 ? 1 : 0)}만원` : `${n.toLocaleString('ko-KR')}원`;
+const won = n => `${Math.round(n || 0).toLocaleString('ko-KR')}원`;
 function castOfView(e) {
   if (!e.show) return null;
   let m = perfs.filter(p => p.show === e.show && p.date === e.date);
@@ -715,7 +720,7 @@ function analyze(views) {
       people.set(c.name, t);
     }
     const key = sh ? sh.id : 'etc:' + e.title;
-    const st = byShow.get(key) || {title: sh ? sh.title : e.title, color: sh ? sh.color : typeOf(e.type).c, count: 0, money: 0, rs: 0, rn: 0};
+    const st = byShow.get(key) || {title: sh ? sh.title : e.title, color: sh ? sh.color : colorOfE(e), count: 0, money: 0, rs: 0, rn: 0};
     st.count++; st.money += price; if (e.rating) { st.rs += e.rating; st.rn++; }
     byShow.set(key, st);
   }
@@ -814,7 +819,7 @@ function renderTickets() {
     return head + `<button type="button" class="ticket" data-review="${esc(e.id)}" style="--c:${c}" aria-label="${esc(sh ? sh.title : e.title)} ${md(e.date)} 티켓, 후기 보기">` +
       `<div class="tmain">` +
         (po ? `<img class="tpo" src="${esc(po)}" alt="" loading="lazy">` : `<div class="tpo none"><span>${esc((sh ? sh.title : e.title).slice(0, 1))}</span></div>`) +
-        `<div class="tinfo"><div class="tkind">${sh ? 'MUSICAL · ' + esc(typeOf(e.type).name) : esc(typeOf(e.type).name)}</div>` +
+        `<div class="tinfo"><div class="tkind">${esc(catOf(e))}</div>` +
         `<div class="tt">${esc(sh ? sh.title : e.title)}</div>` +
         `<div class="tdate">${y}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} <span>${WD[d.getDay()]}</span>${e.time ? ' ' + esc(e.time) : ''}</div>` +
         `${e.place || sh?.place ? `<div class="tplace">${esc(e.place || sh.place)}</div>` : ''}` +
@@ -862,6 +867,7 @@ function openForm(kind, ev) {
   $('f-time').value = ev?.time || '';
   $('f-end').value = !A && ev?.end ? ev.end : ''; $('f-rowend').hidden = A;
   $('f-type').value = ev?.type || 'etc';
+  if (!A) { $('f-cat').value = ev ? catOf(ev) : ''; $('f-view').checked = ev ? isView(ev) : false; form.color = ev ? colorOfE(ev) : CCOLORS[0]; catUI(); }
   $('f-place').value = ev?.place || '';
   $('f-memo').value = A ? (ev?.note || '') : (ev?.memo || '');
   $('f-row3').hidden = A; $('f-price').value = !A && ev?.price ? ev.price : ''; form.rating = !A ? (ev?.rating || 0) : 0; starsUI();
@@ -889,7 +895,7 @@ $('fanbox').addEventListener('click', e => {
     if (f.show === s.id) { f.show = ''; f.poster = ''; }
     else {
       f.show = s.id; f.poster = s.posters[0] || '';
-      $('f-title').value = `${s.title} 관람`; $('f-type').value = 'show'; if (s.place) $('f-place').value = s.place;
+      $('f-title').value = `${s.title} 관람`; $('f-type').value = 'show'; $('f-view').checked = true; if (!$('f-cat').value) $('f-cat').value = '공연'; if (s.place) $('f-place').value = s.place;
       const ts = perfs.filter(p => p.show === s.id && p.date === $('f-date').value && p.time);
       if (ts.length === 1) $('f-time').value = ts[0].time;
     }
@@ -945,7 +951,7 @@ $('form').addEventListener('submit', async e => {
     let end = $('f-end').value;
     if (!isDate(end) || end <= date) { if (isDate(end) && end < date) { $('ferr').textContent = '끝나는 날이 시작 날보다 빨라요.'; return; } end = ''; }
     if (end && (new Date(end) - new Date(date)) / 864e5 > 180) { $('ferr').textContent = '연속 일정은 180일까지만 넣을 수 있어요.'; return; }
-    ev = {id, date, end, title: title.slice(0, 80), time: $('f-time').value, type: $('f-type').value, place: $('f-place').value.trim().slice(0, 60), memo: $('f-memo').value.trim().slice(0, 500), fav: form.show ? form.fav : '', show: form.show, price: Math.max(0, Math.min(1e7, Math.round(Number($('f-price').value) || 0))), rating: form.rating || 0};
+    ev = {id, date, end, title: title.slice(0, 80), time: $('f-time').value, type: $('f-view').checked ? 'show' : 'etc', cat: ($('f-cat').value.trim() || '기타').slice(0, 20), color: okColor(form.color), at: form.ev?.at || Date.now(), place: $('f-place').value.trim().slice(0, 60), memo: $('f-memo').value.trim().slice(0, 500), fav: form.show ? form.fav : '', show: form.show, price: Math.max(0, Math.min(1e7, Math.round(Number($('f-price').value) || 0))), rating: form.rating || 0};
   }
   const wasEdit = !!form.ev, kind = form.kind, poster = form.poster;
   try {
@@ -1363,7 +1369,7 @@ $('gsheet').addEventListener('click', e => {
     return;
   }
   if (b.dataset.gsmine !== undefined) { openForm('mine'); $('f-date').value = day; }
-  $('f-title').value = `${m.title} 관람`; $('f-type').value = 'show'; $('f-place').value = m.place;
+  $('f-title').value = `${m.title} 관람`; $('f-type').value = 'show'; $('f-view').checked = true; if (!$('f-cat').value) $('f-cat').value = '공연'; $('f-place').value = m.place;
   if (form?.kind === 'mine' && !$('f-date').value) $('f-date').value = day;
   toast(`${m.title} 정보를 채웠어요`, false);
 });
@@ -1490,7 +1496,7 @@ function openBar(key) {
     barCur = {k, ev}; c = colorOfE(ev); t = ev.title;
     const sh = showOf(ev.show);
     per = `${md(ev.date)}(${wdOf(ev.date)}) – ${md(ev.end || ev.date)}(${wdOf(ev.end || ev.date)})${ev.time ? ' · ' + ev.time : ''}`;
-    body = `<p><span class="dot" style="background:${c}"></span> ${esc(sh ? sh.title : typeOf(ev.type).name)}${ev.place ? ' · ' + esc(ev.place) : ''}</p>${ev.memo ? `<p class="bm">${esc(ev.memo)}</p>` : ''}`;
+    body = `<p><span class="dot" style="background:${c}"></span> ${esc(sh ? sh.title : catOf(ev))}${ev.place ? ' · ' + esc(ev.place) : ''}</p>${ev.memo ? `<p class="bm">${esc(ev.memo)}</p>` : ''}`;
   } else {
     const w = sharedEv.find(x => x.id === rest.join(':')); if (!w) return;
     barCur = {k, w}; c = wkColor(w, ''); t = '✨ ' + w.title;
@@ -1533,7 +1539,7 @@ $('anextm').addEventListener('click', () => { aview = new Date(aview.getFullYear
 $('atoday').addEventListener('click', () => { aview = new Date(now.getFullYear(), now.getMonth(), 1); selected = today; render(); });
 $('grid').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; selected = b.dataset.d; renderMonth(); renderDay(); renderActorCal(); });
 $('agrid').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; selected = b.dataset.d; renderActorCal(); renderMonth(); renderDay(); });
-$('chips').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; shown.has(k) ? shown.delete(k) : shown.add(k); renderChips(); render(); });
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; hiddenCats.has(k) ? hiddenCats.delete(k) : hiddenCats.add(k); renderChips(); render(); });
 $('showActor').addEventListener('change', async e => { prefs.showActor = e.target.checked; renderMonth(); await savePrefs(); });
 $('showFriends').addEventListener('change', async e => { prefs.showFriends = e.target.checked; renderMonth(); renderDay(); await savePrefs(); });
 $('showPast').addEventListener('change', e => { showPast = e.target.checked; renderActor(); });
@@ -1589,7 +1595,17 @@ $('lbdel').addEventListener('click', async () => {
 });
 
 /* ================= start ================= */
-$('f-type').innerHTML = TYPES.map(t => `<option value="${t.k}">${t.name}</option>`).join('');
+function catUI() {
+  const cats = userCats();
+  $('f-catlist').innerHTML = [...cats.keys()].map(n => `<option value="${esc(n)}">`).join('');
+  const cols = [...new Set([...CCOLORS, ...cats.values(), form?.color].filter(c => /^#[0-9A-Fa-f]{6}$/.test(c || '')))].slice(0, 18);
+  $('f-colors').innerHTML = cols.map(c => `<button type="button" class="csw" data-col="${c}" style="--c:${c}" role="radio" aria-checked="${form?.color?.toLowerCase() === c.toLowerCase()}" aria-label="색 ${c}"></button>`).join('') +
+    `<label class="csw cpick" aria-label="다른 색 고르기"><input type="color" id="f-colorc" value="${form?.color || '#7B4FD0'}">＋</label>`;
+}
+$('f-colors').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (b && form) { form.color = b.dataset.col; catUI(); } });
+$('f-colors').addEventListener('input', e => { if (e.target.id === 'f-colorc' && form) { form.color = e.target.value; for (const b of document.querySelectorAll('#f-colors [data-col]')) b.setAttribute('aria-checked', 'false'); } });
+$('f-colors').addEventListener('change', e => { if (e.target.id === 'f-colorc' && form) { form.color = e.target.value; catUI(); } });
+$('f-cat').addEventListener('input', () => { const c = userCats().get($('f-cat').value.trim()); if (c && form) { form.color = c; catUI(); } });
 renderChips();
 setTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mine');
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
