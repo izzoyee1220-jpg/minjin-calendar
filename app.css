@@ -663,3 +663,21 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
 .gsnote{margin:0;font-size:11px;color:var(--muted);line-height:1.5}
 @media(max-width:860px){#gsheet .gsform{max-height:92vh}}
 .gsseg{display:inline-flex;flex-wrap:nowrap}.gsseg button{white-space:nowrap;padding:0 14px}
+.gsm{font-family:inherit;display:flex;flex-wrap:wrap;gap:2px 8px;letter-spacing:-0.01em}
+.gsd{font-family:var(--mono);letter-spacing:0;white-space:nowrap}
+.gst{letter-spacing:-0.02em}
+.gsg{font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;background:#F3E8FB;color:#6B2E8C}
+.gsc{letter-spacing:-0.01em}
+#bform select{font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+/* ===================== 배우 검색 ===================== */
+.psearch{margin:0 0 10px}
+.psearch .search{width:100%;box-sizing:border-box}
+.psug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.psug:empty{display:none}
+.pchip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.pchip small{font:400 11px var(--mono);color:var(--muted)}
+.pchip:hover{border-color:var(--kh)}
+.psnone{font-size:12px;color:var(--muted)}
+.fchip.person[aria-pressed=true]{background:var(--ink);color:#fff}
+.pmode .wkbox{display:none}
+body.pmode[data-tab=actor] .fab{display:none!important}

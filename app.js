@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 25;
+const APP_V = 27;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -57,7 +57,7 @@ let me = null, profile = null;
 let sharedEv = [], events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true};
 let friendEvents = {}, friendSubs = {}, people = {};
 let shown = new Set(TYPES.map(t => t.k));
-let showPast = false, curFav = store.get('mj-fav', '');
+let showPast = false, curFav = store.get('mj-fav', ''), curPerson = '';
 let form = null, sform = null, fvform = null, lastDeleted = null, toastTimer = 0;
 let lbList = [], lbIdx = 0, delArm = false, emojiOpen = '';
 let unsubs = [], aiNotes = {};
@@ -259,8 +259,30 @@ const colorOfP = p => showOf(p.show)?.color || '#0A6CDB';
 const byTime = (a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'));
 const mineOn = d => events.filter(e => e.date === d && !e.end && shown.has(e.type)).sort(byTime);
 const mineAll = d => events.filter(e => e.date <= d && d <= (e.end || e.date) && shown.has(e.type)).sort((a, b) => (b.end ? 1 : 0) - (a.end ? 1 : 0) || byTime(a, b));
-const perfsOn = (d, fav) => perfs.filter(p => p.date === d && (!fav || p.actor === fav)).sort(byTime);
-const showsOn = (d, fav) => shows.filter(s => (!fav || s.actor === fav) && s.start <= d && d <= s.end);
+// key: 애정배우 id, 'p:이름'(아무 배우), '*'(애정배우 전체), ''(전체)
+const favByName = n => favs.find(f => f.name === n);
+function matchPerf(p, key) {
+  if (!key) return true;
+  if (key === '*') return favs.some(f => matchPerf(p, f.id));
+  if (key.startsWith('p:')) { const n = key.slice(2), f = favByName(n); return p.cast.some(c => c.name === n) || (!!f && p.actor === f.id); }
+  const n = favOf(key)?.name; return p.actor === key || (!!n && p.cast.some(c => c.name === n));
+}
+const perfsOn = (d, fav) => perfs.filter(p => p.date === d && matchPerf(p, fav)).sort(byTime);
+const VCOLORS = ['#8E6CC8', '#C8742E', '#2E8C7A', '#C84E7A', '#5A7AC8', '#8C8C2E'];
+function showsFor(key) {
+  if (!key) return shows;
+  if (key === '*') return shows.filter(s => favs.some(f => showsFor(f.id).includes(s)));
+  const ids = new Set(perfs.filter(p => matchPerf(p, key)).map(p => p.show));
+  const owner = key.startsWith('p:') ? favByName(key.slice(2))?.id : key;
+  const out = shows.filter(s => ids.has(s.id) || (owner && s.actor === owner));
+  if (key.startsWith('p:')) {
+    const n = key.slice(2), have = new Set(out.map(s => s.title.replace(/\s/g, '')));
+    MUSICALS.forEach((m, i) => { if (m.cast.split(',').some(x => x.trim() === n) && !have.has(m.title.replace(/\s/g, ''))) out.push({id: 'mu' + i, actor: '', title: m.title, role: '', place: m.place, start: m.start, end: m.end, color: VCOLORS[i % VCOLORS.length], posters: [], virtual: true}); });
+  }
+  return out;
+}
+const showsOn = (d, fav) => showsFor(fav).filter(s => s.start <= d && d <= s.end);
+const curKey = () => curPerson ? 'p:' + curPerson : curFav;
 const photosOn = d => photos.filter(p => p.date === d).sort((a, b) => (b.poster ? 1 : 0) - (a.poster ? 1 : 0) || a.createdAt - b.createdAt);
 const perfTitle = p => showOf(p.show)?.title || '공연';
 const castText = p => p.cast.map(c => `${c.role} ${c.name}`.trim()).join(' · ');
@@ -286,7 +308,7 @@ function gridHTML(y, m, withMine, withActor, fav) {
   for (let i = 0; i < first; i++) html += '<div class="blank"></div>';
   for (let d = 1; d <= days; d++) {
     const key = `${y}-${pad(m + 1)}-${pad(d)}`, wd = (first + d - 1) % 7, h = HOL[key];
-    const evs = withMine ? mineOn(key) : [], ps = withActor ? perfsOn(key, fav) : [], runs = withMine ? [] : showsOn(key, fav);
+    const evs = withMine ? mineOn(key) : [], ps = withActor ? perfsOn(key, fav || '*') : [], runs = withMine ? [] : showsOn(key, fav);
     const fevs = withMine ? friendsOn(key) : [];
     const ph = withMine ? photosOn(key)[0] : null;
     const cls = ['day', wd === 0 && 'sun', wd === 6 && 'sat', h && 'hol', key === today && 'today', key === selected && 'sel', ph && 'hasph'].filter(Boolean).join(' ');
@@ -350,7 +372,7 @@ function renderDay() {
   $('dtitle').textContent = `${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
   const evs = mineAll(selected);
   $('dlist').innerHTML = evs.length ? evs.map(e => mineItem(e, false)).join('') : '<li class="empty">이날은 내 일정이 없어요.</li>';
-  const ps = perfsOn(selected, '');
+  const ps = perfsOn(selected, '*');
   $('dactor').innerHTML = ps.length ? `<h4 class="ac">★ 이날 애정배우 회차</h4><ul class="list">${ps.map(p => perfItem(p, 'mine')).join('')}</ul>` : '';
   const fl = friendsOn(selected);
   $('dfriends').innerHTML = fl.length ? `<h4>친구 일정</h4><ul class="list">${fl.map(f => `<li class="item"><div class="when">${f.time ? esc(f.time) : '종일'}</div><div><div class="t">${esc(f.emoji)} ${esc(f.title)}</div><div class="meta"><span>${esc(f.name)}</span>${f.place ? `<span>${esc(f.place)}</span>` : ''}</div></div><span></span></li>`).join('')}</ul>` : '';
@@ -369,23 +391,26 @@ function renderUpcoming() {
 function ensureFav() { if (!favOf(curFav)) curFav = favs[0]?.id || ''; }
 function renderActor() {
   ensureFav();
-  const fv = favOf(curFav);
-  $('ahname').textContent = fv ? `${fv.name} 일정` : '애정배우';
-  $('favs').innerHTML = favs.map(f => `<button class="fchip" data-fav="${esc(f.id)}" aria-pressed="${f.id === curFav}">★ ${esc(f.name)}</button>`).join('') +
-    (fv ? '<button class="btn ghost" id="favEdit">이름 수정</button>' : '') + '<button class="fchip add" id="favAdd">+ 애정배우 등록</button>';
+  const fv = favOf(curFav), key = curKey(), pm = !!curPerson;
+  document.body.classList.toggle('pmode', pm);
+  $('ahname').textContent = pm ? `${curPerson} 일정` : fv ? `${fv.name} 일정` : '배우 일정';
+  $('favs').innerHTML = favs.map(f => `<button class="fchip" data-fav="${esc(f.id)}" aria-pressed="${!pm && f.id === curFav}">★ ${esc(f.name)}</button>`).join('') +
+    (pm ? `<button class="fchip person" data-person="" aria-pressed="true" aria-label="${esc(curPerson)} 보기 끝내기">🔍 ${esc(curPerson)} ✕</button><button class="fchip add" id="favFromPerson">★ 애정배우로 등록</button>`
+      : (fv ? '<button class="btn ghost" id="favEdit">이름 수정</button>' : '') + '<button class="fchip add" id="favAdd">+ 애정배우 등록</button>');
   $('showPast').checked = showPast;
-  $('addShow').hidden = $('addActor').hidden = !fv;
-  const list = shows.filter(s => s.actor === curFav && (showPast || s.end >= today)).sort((a, b) => a.start.localeCompare(b.start));
-  $('shows').innerHTML = !fv ? '<p class="empty">먼저 애정배우를 등록해 주세요.</p>' : list.map(s => {
+  $('addShow').hidden = $('addActor').hidden = pm || !fv;
+  const list = (key ? showsFor(key) : []).filter(s => showPast || s.end >= today).sort((a, b) => a.start.localeCompare(b.start));
+  $('shows').innerHTML = !key ? '<p class="empty">배우 이름을 검색하거나 애정배우를 등록해 주세요.</p>' : list.map(s => {
     const live = s.start <= today && today <= s.end, past = s.end < today;
     const dd = Math.round((new Date(s.start + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
     const badge = live ? '<span class="badge">공연 중</span>' : past ? '<span class="badge off">종료</span>' : `<span class="badge soon">D-${dd}</span>`;
     const pst = s.posters[0] ? `<img class="pst" src="${esc(s.posters[0])}" alt="">` : `<span class="pst none">${esc(s.title.slice(0, 1))}</span>`;
-    return `<button class="scard" data-show="${esc(s.id)}" style="--c:${s.color}" aria-label="${esc(s.title)} 작품 정보 수정">${pst}<div class="tx"><h3><span class="sdot"></span>${esc(s.title)}${badge}</h3><div class="d">${md(s.start)} – ${md(s.end)}</div><div class="p">${esc([s.role, s.place].filter(Boolean).join(' · '))}</div></div></button>`;
-  }).join('') + (fv ? '<button class="addcard" id="addShow2">+ 작품 추가</button>' : '');
-  if (!fv) { $('alist').innerHTML = ''; return; }
-  const all = perfs.filter(p => p.actor === curFav && (showPast || p.date >= today)).sort(byTime);
-  if (!all.length) { $('alist').innerHTML = '<p class="empty">등록된 회차가 없어요. ‘+ 회차’로 캐스팅 스케줄을 넣어 보세요.</p>'; return; }
+    const tag = s.virtual ? `<button class="scard" data-gscastv="${esc(s.title)}" style="--c:${s.color}" aria-label="${esc(s.title)} 캐스팅 넣기">` : `<button class="scard" data-show="${esc(s.id)}" style="--c:${s.color}" aria-label="${esc(s.title)} 작품 정보 수정">`;
+    return `${tag}${pst}<div class="tx"><h3><span class="sdot"></span>${esc(s.title)}${badge}</h3><div class="d">${md(s.start)} – ${md(s.end)}</div><div class="p">${esc(s.virtual ? `${s.place} · 회차 캐스팅이 아직 없어요 (눌러서 넣기)` : [pm ? roleOf(s, curPerson) : s.role, s.place].filter(Boolean).join(' · '))}</div></div></button>`;
+  }).join('') + (!pm && fv ? '<button class="addcard" id="addShow2">+ 작품 추가</button>' : '') + (pm && !list.length ? `<p class="empty">${esc(curPerson)} 배우가 나오는 회차나 작품을 아직 못 찾았어요.</p>` : '');
+  if (!key) { $('alist').innerHTML = ''; return; }
+  const all = perfs.filter(p => matchPerf(p, key) && (showPast || p.date >= today)).sort(byTime);
+  if (!all.length) { $('alist').innerHTML = `<p class="empty">${pm ? '등록된 회차 캐스팅이 없어요. 극 찾기에서 📋 캐스팅으로 넣을 수 있어요.' : '등록된 회차가 없어요. ‘+ 회차’로 캐스팅 스케줄을 넣어 보세요.'}</p>`; return; }
   const groups = {};
   for (const p of all) (groups[p.date.slice(0, 7)] = groups[p.date.slice(0, 7)] || []).push(p);
   $('alist').innerHTML = Object.keys(groups).sort().map(k => {
@@ -393,12 +418,41 @@ function renderActor() {
     return `<div class="mgroup"><h4>${EN[m - 1]}<small>${y}년 ${m}월</small></h4><ul class="list">${groups[k].map(p => perfItem(p, 'list')).join('')}</ul></div>`;
   }).join('');
 }
+/* 배우 검색 */
+function roleOf(s, n) {
+  const r = new Set(); for (const p of perfs) if (p.show === s.id) for (const c of p.cast) if (c.name === n && c.role) r.add(c.role);
+  return r.size ? [...r].join('·') + ' 역' : (favByName(n)?.id === s.actor ? s.role : '');
+}
+function allPeople() {
+  const cnt = new Map();
+  const add = (n, k) => { n = S(n).trim(); if (n && n.length <= 20) cnt.set(n, (cnt.get(n) || 0) + k); };
+  for (const p of perfs) for (const c of p.cast) add(c.name, 1);
+  for (const m of MUSICALS) for (const n of m.cast.split(',')) add(n, 0);
+  for (const f of favs) add(f.name, 0);
+  return cnt;
+}
+function renderPsug() {
+  const q = $('pq').value.replace(/\s/g, '');
+  if (!q) { $('psug').innerHTML = ''; return; }
+  const list = [...allPeople()].filter(([n]) => n.includes(q)).sort((a, b) => (b[0] === q) - (a[0] === q) || b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, 12);
+  $('psug').innerHTML = list.length ? list.map(([n, k]) => `<button type="button" class="pchip" data-person="${esc(n)}">${favByName(n) ? '★ ' : ''}${esc(n)}${k ? `<small>${k}회</small>` : ''}</button>`).join('')
+    : `<span class="psnone">'${esc($('pq').value)}' 배우를 못 찾았어요. 회차 캐스팅에 나온 배우만 찾을 수 있어요.</span>`;
+}
+$('pq').addEventListener('input', renderPsug);
+$('psug').addEventListener('click', e => { const b = e.target.closest('[data-person]'); if (b) pickPerson(b.dataset.person); });
+function pickPerson(n) {
+  const f = n && favByName(n);
+  if (f) { curFav = f.id; store.set('mj-fav', curFav); curPerson = ''; }
+  else curPerson = n;
+  $('pq').value = ''; $('psug').innerHTML = '';
+  renderActor(); renderActorCal();
+}
 function renderActorCal() {
   const y = aview.getFullYear(), m = aview.getMonth();
   $('atitle').innerHTML = `${EN[m]}<small>${y} · ${m + 1}월</small>`;
-  $('agrid').innerHTML = gridHTML(y, m, false, true, curFav);
+  $('agrid').innerHTML = gridHTML(y, m, false, true, curKey());
   $('adtitle').textContent = `★ ${md(selected)} ${wdOf(selected)}요일${HOL[selected] ? ' · ' + HOL[selected] : ''}`;
-  const ps = perfsOn(selected, curFav), runs = showsOn(selected, curFav), wks = curFav ? wkOn(selected, curFav) : [];
+  const k = curKey(), ps = perfsOn(selected, k), runs = showsOn(selected, k), wks = !curPerson && curFav ? wkOn(selected, curFav) : [];
   $('adlist').innerHTML = wks.map(w => wkItem(w, false)).join('') + (ps.length ? ps.map(p => perfItem(p, 'day')).join('')
     : `<li class="empty">${runs.length ? `${runs.map(s => esc(s.title)).join(', ')} 공연 기간이에요. 이날 회차는 아직 없어요.` : '이날은 등록된 일정이 없어요.'}</li>`);
   renderWeek();
@@ -955,11 +1009,13 @@ function parseBulk(txt) {
   txt.split('\n').map(l => l.trim()).filter(Boolean).forEach((line, i) => {
     const parts = line.split('|').map(x => x.trim());
     const m = /^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})\s+(\d{1,2}):(\d{2})$/.exec(parts[0] || '');
-    const sh = shows.find(s => s.actor === curFav && s.title.replace(/\s/g, '') === (parts[1] || '').replace(/\s/g, ''));
+    let sh = shows.find(s => (s.actor === curFav || !s.actor) && s.title.replace(/\s/g, '') === (parts[1] || '').replace(/\s/g, ''));
+    const dflt = $('b-show').value && shows.find(s => s.id === $('b-show').value);
+    if (!sh && dflt) { sh = dflt; parts.splice(1, 0, ''); }
     if (!m || !sh) { bad.push(i + 1); return; }
     const date = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`, time = `${pad(+m[4])}:${m[5]}`;
     const cast = (parts[2] || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 15).map(x => { const p = x.split(/\s+/); const name = p.pop().slice(0, 20); return {role: p.join(' ').slice(0, 20), name}; });
-    ok.push({id: `${sh.id}-${date.replace(/-/g, '')}-${time.replace(':', '')}`.slice(0, 60), actor: curFav, show: sh.id, date, time, cast, note: (parts[3] || '').slice(0, 200)});
+    ok.push({id: `${sh.id}-${date.replace(/-/g, '')}-${time.replace(':', '')}`.slice(0, 60), actor: sh.actor || '', show: sh.id, date, time, cast, note: (parts[3] || '').slice(0, 200)});
   });
   return {ok, bad};
 }
@@ -968,12 +1024,21 @@ function bulkPreview() {
   $('b-preview').textContent = ok.length || bad.length ? `넣을 회차 ${ok.length}개${bad.length ? ` · 못 읽은 줄 ${bad.join(', ')}번 (날짜 시간 | 작품 이름 확인)` : ''}` : '';
   $('bgo').disabled = !ok.length;
 }
-$('bulkBtn').addEventListener('click', () => {
-  if (!favOf(curFav)) { openFav(null); return; }
+function bulkPh() {
+  const sh = shows.find(s => s.id === $('b-show').value);
+  $('b-text').placeholder = sh ? `2026-12-16 20:00 | 역할 이름, 역할 이름 | 메모\n(작품 이름은 안 적어도 돼요: ${sh.title})` : '2026-12-16 20:00 | 앨런 튜링 | 앨런 튜링 주민진, 존 그레이 조성윤 | 첫공';
+}
+function openBulk(showId) {
+  const list = shows.filter(s => (s.actor === curFav && !curPerson) || !s.actor || s.id === showId);
+  $('b-show').innerHTML = '<option value="">줄마다 작품 이름 적기</option>' + list.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
+  $('b-show').value = showId && list.some(s => s.id === showId) ? showId : '';
+  bulkPh();
   $('b-text').value = ''; $('berr').textContent = ''; bulkPreview();
-  $('btitle').textContent = `회차 한꺼번에 넣기 · ${favOf(curFav).name}`;
+  $('btitle').textContent = '회차 한꺼번에 넣기';
   $('bsheet').classList.add('open'); $('b-text').focus();
-});
+}
+$('bulkBtn').addEventListener('click', () => openBulk(''));
+$('b-show').addEventListener('change', () => { bulkPh(); bulkPreview(); });
 $('b-text').addEventListener('input', bulkPreview);
 $('bcancel').addEventListener('click', () => $('bsheet').classList.remove('open'));
 $('bsheet').addEventListener('click', e => { if (e.target === $('bsheet')) $('bsheet').classList.remove('open'); });
@@ -1089,7 +1154,7 @@ $('j-save').addEventListener('click', async () => {
 });
 $('j-go').addEventListener('click', async () => {
   if (!dj || dj.busy) return;
-  const date = dj.date, note = $('j-note').value.trim(), evs = mineAll(date), ps = perfsOn(date, '');
+  const date = dj.date, note = $('j-note').value.trim(), evs = mineAll(date), ps = perfsOn(date, '*');
   if (!note && !evs.length) { $('jerr').textContent = '메모를 조금이라도 적거나 이날 일정을 넣어 주세요.'; return; }
   const imgs = $('j-ph').checked ? photosOn(date).filter(p => p.src.startsWith('data:')).slice(0, 3).map(p => ({inlineData: {mimeType: p.src.slice(5, p.src.indexOf(';')), data: p.src.slice(p.src.indexOf(',') + 1)}})) : [];
   const reviews = evs.map(e => aiNotes['review-' + e.id]?.text ? `- ${e.title} 후기: ${S(aiNotes['review-' + e.id].text).slice(0, 500)}` : '').filter(Boolean).join('\n');
@@ -1165,7 +1230,7 @@ $('fvform').addEventListener('submit', async e => {
   e.preventDefault();
   const f = fvform; if (!f) return;
   const name = $('fv-name').value.trim().slice(0, 30); if (!name) { $('fverr').textContent = '이름을 입력해 주세요.'; return; }
-  try { await setDoc(doc(db, 'catalog_actors', f.id), {name, order: f.ev?.order || Date.now()}); curFav = f.id; store.set('mj-fav', curFav); closeFav(); render(); }
+  try { await setDoc(doc(db, 'catalog_actors', f.id), {name, order: f.ev?.order || Date.now()}); curFav = f.id; store.set('mj-fav', curFav); curPerson = ''; closeFav(); render(); }
   catch (err) { $('fverr').textContent = failMsg(); }
 });
 $('fvdel').addEventListener('click', async () => {
@@ -1196,7 +1261,12 @@ document.addEventListener('click', e => {
     return;
   }
   const fc = e.target.closest('[data-fav]');
-  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); renderActor(); renderActorCal(); return; }
+  if (fc) { curFav = fc.dataset.fav; store.set('mj-fav', curFav); curPerson = ''; renderActor(); renderActorCal(); return; }
+  const pc = e.target.closest('#favs [data-person]');
+  if (pc) { curPerson = ''; renderActor(); renderActorCal(); return; }
+  if (e.target.closest('#favFromPerson')) { openFav(null); $('fv-name').value = curPerson; return; }
+  const vc = e.target.closest('[data-gscastv]');
+  if (vc) { const m = MUSICALS.find(x => x.title === vc.dataset.gscastv); if (m) castFor(m); return; }
   const sc = e.target.closest('[data-show]');
   if (sc) { const s = showOf(sc.dataset.show); if (s) openShow(s); return; }
   if (e.target.closest('#favAdd')) openFav(null);
@@ -1226,11 +1296,11 @@ function renderGs() {
     const i = MUSICALS.indexOf(m), now = m.start <= today, left = dd(m.end);
     const badge = now ? (left <= 14 ? `<span class="gsb end">막공 D-${left}</span>` : '<span class="gsb now">공연 중</span>') : `<span class="gsb soon">개막 D-${dd(m.start)}</span>`;
     const castHit = q && m.cast && norm(m.cast).includes(q) && !norm(m.title).includes(q);
-    return `<li class="gsi"><div class="gst">${esc(m.title)} ${badge}${mine.has(norm(m.title)) ? '<span class="gsb have">등록됨</span>' : ''}</div>` +
-      `<div class="gsm">${esc(m.place)} · ${m.start.slice(2).replace(/-/g, '.')} – ${m.end.slice(2).replace(/-/g, '.')}</div>` +
+    return `<li class="gsi"><div class="gst">${m.genre ? `<span class="gsg">${esc(m.genre)}</span>` : ''}${esc(m.title)} ${badge}${mine.has(norm(m.title)) ? '<span class="gsb have">등록됨</span>' : ''}</div>` +
+      `<div class="gsm"><span>${esc(m.place)}</span><span class="gsd">${m.start.slice(2).replace(/-/g, '.')} – ${m.end.slice(2).replace(/-/g, '.')}</span></div>` +
       (m.cast ? `<div class="gsc${castHit ? ' hit' : ''}">${esc(m.cast)}</div>` : '') +
       `<div class="gsa">${gsCtx === 'form' ? `<button type="button" class="btn pri" data-gsuse="${i}">이 극으로 채우기</button>`
-        : `<button type="button" class="btn" data-gsmine="${i}">내 일정에 넣기</button>${favOf(curFav) && !mine.has(norm(m.title)) ? `<button type="button" class="btn pri" data-gsshow="${i}">${esc(favOf(curFav).name)} 작품으로</button>` : ''}`}</div></li>`;
+        : `<button type="button" class="btn" data-gsmine="${i}">내 일정에 넣기</button><button type="button" class="btn" data-gscast="${i}">📋 캐스팅</button>${!curPerson && favOf(curFav) && !mine.has(norm(m.title)) ? `<button type="button" class="btn pri" data-gsshow="${i}">${esc(favOf(curFav).name)} 작품으로</button>` : ''}`}</div></li>`;
   }).join('') : `<li class="empty">${q ? '찾는 극이 없어요. 목록에 없는 극은 직접 입력해 주세요.' : '보여 줄 극이 없어요.'}</li>`;
   $('gsnote').textContent = `${MUSICALS_UPDATED.replace(/-/g, '.')} 기준 대학로·중소극장 뮤지컬 목록이에요. 일정과 캐스팅은 바뀔 수 있으니 예매처에서 꼭 확인하세요.`;
 }
@@ -1240,8 +1310,9 @@ $('gsclose').addEventListener('click', closeGs);
 $('gsq').addEventListener('input', renderGs);
 $('gsheet').addEventListener('click', e => {
   const f = e.target.closest('[data-gsf]'); if (f) { gsFilter = f.dataset.gsf; renderGs(); return; }
-  const b = e.target.closest('[data-gsuse],[data-gsmine],[data-gsshow]'); if (!b) return;
-  const m = MUSICALS[+(b.dataset.gsuse ?? b.dataset.gsmine ?? b.dataset.gsshow)]; if (!m) return;
+  const b = e.target.closest('[data-gsuse],[data-gsmine],[data-gsshow],[data-gscast]'); if (!b) return;
+  const m = MUSICALS[+(b.dataset.gsuse ?? b.dataset.gsmine ?? b.dataset.gsshow ?? b.dataset.gscast)]; if (!m) return;
+  if (b.dataset.gscast !== undefined) { castFor(m); return; }
   const day = selected >= m.start && selected <= m.end ? selected : (m.start > today ? m.start : today);
   closeGs();
   if (b.dataset.gsshow !== undefined) {
@@ -1254,6 +1325,18 @@ $('gsheet').addEventListener('click', e => {
   if (form?.kind === 'mine' && !$('f-date').value) $('f-date').value = day;
   toast(`${m.title} 정보를 채웠어요`, false);
 });
+
+async function castFor(m) {
+  let sh = shows.find(s => norm(s.title) === norm(m.title));
+  if (!sh) {
+    const used = new Set(shows.map(x => x.color));
+    const id = newId('s'), body = {actor: '', title: m.title, role: '', place: m.place, start: m.start, end: m.end, color: PALETTE.find(c => !used.has(c)) || PALETTE[shows.length % PALETTE.length], posters: []};
+    try { await setDoc(doc(db, 'catalog_shows', id), body); } catch (err) { toast('작품을 등록하지 못했어요', false); return; }
+    sh = {id, ...body}; if (!shows.some(s => s.id === id)) shows.push(sh);
+    toast(`${m.title} 작품을 만들었어요`, false);
+  }
+  closeGs(); openBulk(sh.id);
+}
 
 /* ================= bar popup ================= */
 let barCur = null;

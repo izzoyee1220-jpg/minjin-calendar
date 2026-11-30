@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=27">
 </head>
 <body data-tab="mine">
 
@@ -48,7 +48,7 @@
 
 <nav class="tabs" aria-label="화면"><div class="in" role="tablist">
   <button role="tab" data-tab="mine" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>내 일정</button>
-  <button role="tab" data-tab="actor" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>애정배우</button>
+  <button role="tab" data-tab="actor" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>배우</button>
   <button role="tab" data-tab="friends" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9.5" r="2.7"/><path d="M16.5 14.6c2.6.2 4.4 2 5 5"/></svg>친구</button>
   <button role="tab" data-tab="tickets" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 7.5a1.5 1.5 0 0 1 1.5-1.5h14a1.5 1.5 0 0 1 1.5 1.5v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-2a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 6v12" stroke-dasharray="1.6 2"/></svg>티켓북</button>
   <button role="tab" data-tab="report" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>리포트</button>
@@ -98,7 +98,7 @@
   <!-- 애정배우 -->
   <div id="v-actor">
     <div class="ahead">
-      <div><h2 id="ahname">애정배우</h2><p>작품마다 색이 달라요. 작품을 누르면 기간·포스터·색을 바꿀 수 있어요. 애정배우 정보는 모든 사용자가 함께 써요.</p></div>
+      <div><h2 id="ahname">애정배우</h2><p>아무 배우나 이름으로 찾아서 그 배우의 회차 달력을 볼 수 있어요. 작품마다 색이 달라요. 배우·작품·회차 정보는 모든 사용자가 함께 써요.</p></div>
       <div class="atools">
         <label class="sw"><input type="checkbox" id="showPast" role="switch"> 지난 일정</label>
         <button class="btn" id="gsBtn">🔍 극 찾기</button>
@@ -107,6 +107,7 @@
         <button class="btn pri" id="addActor">+ 회차</button>
       </div>
     </div>
+    <div class="psearch"><input class="search" id="pq" placeholder="🔍 배우 이름으로 찾기 (예: 박유덕)" autocomplete="off" aria-label="배우 검색"><div class="psug" id="psug"></div></div>
     <div class="favs" id="favs"></div>
     <div class="shows" id="shows"></div>
     <section class="panel wkbox" aria-labelledby="wkh">
@@ -278,6 +279,7 @@
   <form class="form" id="bform">
     <h3 id="btitle">회차 한꺼번에 넣기</h3>
     <p class="sub" style="margin:0">한 줄에 한 회차씩 붙여 넣어요. Claude에게 캐스팅 스케줄 이미지를 보내면 이 모양으로 만들어 줘요.</p>
+    <label>작품<select id="b-show"></select></label>
     <textarea id="b-text" rows="9" placeholder="2026-12-16 20:00 | 앨런 튜링 | 앨런 튜링 주민진, 존 그레이 조성윤 | 첫공"></textarea>
     <p class="outmeta" id="b-preview"></p>
     <p class="err" id="berr"></p>
@@ -379,6 +381,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>
