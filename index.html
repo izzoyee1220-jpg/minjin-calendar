@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=23">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body data-tab="mine">
 
@@ -101,6 +101,7 @@
       <div><h2 id="ahname">애정배우</h2><p>작품마다 색이 달라요. 작품을 누르면 기간·포스터·색을 바꿀 수 있어요. 애정배우 정보는 모든 사용자가 함께 써요.</p></div>
       <div class="atools">
         <label class="sw"><input type="checkbox" id="showPast" role="switch"> 지난 일정</label>
+        <button class="btn" id="gsBtn">🔍 극 찾기</button>
         <button class="btn" id="bulkBtn">📋 한꺼번에 넣기</button>
         <button class="btn" id="addShow">+ 작품</button>
         <button class="btn pri" id="addActor">+ 회차</button>
@@ -223,7 +224,7 @@
       <label>작품<select id="p-show"></select></label>
       <label>캐스팅 (한 줄에 한 명: 역할 이름)<textarea id="p-cast" rows="4" placeholder="르네 주민진&#10;송 홍기범"></textarea></label>
     </div>
-    <label id="f-titlew">제목<input id="f-title" maxlength="80"></label>
+    <label id="f-titlew"><span class="flrow">제목<button type="button" class="linkbtn" id="f-gs">🔍 극에서 찾기</button></span><input id="f-title" maxlength="80"></label>
     <div class="row">
       <label>날짜<input id="f-date" type="date" required></label>
       <label>시간<input id="f-time" type="time"></label>
@@ -302,6 +303,15 @@
 </div>
 
 <!-- 극 후기 -->
+<div class="sheet" id="gsheet" role="dialog" aria-modal="true" aria-labelledby="gstitle">
+  <div class="form gsform">
+    <div class="gshead"><h3 id="gstitle">🔍 극 찾기</h3><button type="button" class="btn" id="gsclose">닫기</button></div>
+    <input class="search" id="gsq" placeholder="작품, 공연장, 배우 이름으로 찾기" autocomplete="off" aria-label="극 검색">
+    <div class="seg gsseg" role="group" aria-label="공연 상태"><button type="button" data-gsf="all" aria-pressed="true">전체</button><button type="button" data-gsf="now" aria-pressed="false">공연 중</button><button type="button" data-gsf="soon" aria-pressed="false">개막 예정</button></div>
+    <ul class="gslist" id="gslist"></ul>
+    <p class="gsnote" id="gsnote"></p>
+  </div>
+</div>
 <div class="sheet" id="barsheet" role="dialog" aria-modal="true" aria-labelledby="bartitle">
   <div class="form barpop">
     <div class="barcolor" id="barcolor"></div>
@@ -369,6 +379,6 @@
 </div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo">되돌리기</button></div>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>

@@ -639,3 +639,27 @@ body:not([data-tab=tickets]) #v-tickets{display:none}
 }
 .wki .t{color:var(--ink)}
 .day.hasph .dots{display:none!important}
+/* ===================== 극 찾기 ===================== */
+.ahead #gsBtn{display:inline-flex!important}
+.flrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.linkbtn{border:0;background:none;padding:0;font:inherit;font-size:12px;font-weight:600;color:var(--kh);cursor:pointer}
+#gsheet .gsform{max-width:560px;width:100%;max-height:88vh;display:flex;flex-direction:column;gap:10px}
+.gshead{display:flex;align-items:center;justify-content:space-between}
+.gshead h3{margin:0}
+.gsseg{align-self:flex-start}
+.gslist{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;min-height:120px;display:flex;flex-direction:column;gap:8px}
+.gsi{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 0 0 1px var(--line)}
+.gst{font-weight:600;font-size:15px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.gsm{font-size:12px;color:var(--muted);margin-top:3px;font-family:var(--mono)}
+.gsc{font-size:12px;color:var(--muted);margin-top:4px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.gsc.hit{-webkit-line-clamp:3;color:var(--kh-d)}
+.gsa{display:flex;gap:6px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+.gsa .btn{font-size:13px;min-height:34px;padding:0 12px}
+.gsb{font-size:10px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--soft);color:var(--muted)}
+.gsb.now{background:var(--kh-t);color:var(--kh-d)}
+.gsb.end{background:#FBE9E7;color:#B3261E}
+.gsb.soon{background:#E8F0FB;color:#1E4C8A}
+.gsb.have{background:var(--ink);color:#fff}
+.gsnote{margin:0;font-size:11px;color:var(--muted);line-height:1.5}
+@media(max-width:860px){#gsheet .gsform{max-height:92vh}}
+.gsseg{display:inline-flex;flex-wrap:nowrap}.gsseg button{white-space:nowrap;padding:0 14px}

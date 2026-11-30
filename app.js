@@ -11,9 +11,10 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from 'https://www.gstatic.
 import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
 import { firebaseConfig } from './firebase-config.js';
 import { SEED } from './seed.js';
+import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 23;
+const APP_V = 24;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -1170,7 +1171,7 @@ $('fvdel').addEventListener('click', async () => {
 $('fvcancel').addEventListener('click', closeFav);
 
 /* ================= global clicks & keys ================= */
-const sheets = {barsheet: () => closeBar(), rsheet: () => { $('rsheet').classList.remove('open'); rv = null; }, jsheet: () => { $('jsheet').classList.remove('open'); dj = null; }, sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
+const sheets = {gsheet: () => closeGs(), barsheet: () => closeBar(), rsheet: () => { $('rsheet').classList.remove('open'); rv = null; }, jsheet: () => { $('jsheet').classList.remove('open'); dj = null; }, sheet: closeForm, ssheet: closeShow, fsheet: closeFav, psheet: () => { if (profile) $('psheet').classList.remove('open'); }};
 for (const [id, fn] of Object.entries(sheets)) $(id).addEventListener('click', e => { if (e.target === $(id)) fn(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') for (const [id, fn] of Object.entries(sheets)) if ($(id).classList.contains('open')) fn();
@@ -1196,6 +1197,57 @@ document.addEventListener('click', e => {
   if (e.target.closest('#favAdd')) openFav(null);
   if (e.target.closest('#favEdit')) openFav(favOf(curFav));
   if (e.target.closest('#addShow2')) openShow(null);
+});
+
+/* ================= 극 찾기 ================= */
+let gsCtx = 'actor', gsFilter = 'all';
+const norm = t => S(t).replace(/\s/g, '').toLowerCase();
+function openGs(ctx) {
+  gsCtx = ctx; $('gsq').value = ctx === 'form' ? $('f-title').value.replace(/\s*관람$/, '').trim() : '';
+  renderGs(); $('gsheet').classList.add('open'); setTimeout(() => $('gsq').focus(), 50);
+}
+const closeGs = () => $('gsheet').classList.remove('open');
+function renderGs() {
+  for (const b of document.querySelectorAll('[data-gsf]')) b.setAttribute('aria-pressed', b.dataset.gsf === gsFilter);
+  const q = norm($('gsq').value);
+  let list = MUSICALS.filter(m => m.end >= today);
+  if (gsFilter === 'now') list = list.filter(m => m.start <= today);
+  if (gsFilter === 'soon') list = list.filter(m => m.start > today);
+  if (q) list = list.filter(m => [m.title, m.place, m.cast].some(x => norm(x).includes(q)));
+  list.sort((a, b) => (a.start <= today ? 0 : 1) - (b.start <= today ? 0 : 1) || (a.start <= today ? a.end.localeCompare(b.end) : a.start.localeCompare(b.start)));
+  const mine = new Set(shows.map(x => norm(x.title)));
+  const dd = k => Math.round((new Date(k + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
+  $('gslist').innerHTML = list.length ? list.map(m => {
+    const i = MUSICALS.indexOf(m), now = m.start <= today, left = dd(m.end);
+    const badge = now ? (left <= 14 ? `<span class="gsb end">막공 D-${left}</span>` : '<span class="gsb now">공연 중</span>') : `<span class="gsb soon">개막 D-${dd(m.start)}</span>`;
+    const castHit = q && m.cast && norm(m.cast).includes(q) && !norm(m.title).includes(q);
+    return `<li class="gsi"><div class="gst">${esc(m.title)} ${badge}${mine.has(norm(m.title)) ? '<span class="gsb have">등록됨</span>' : ''}</div>` +
+      `<div class="gsm">${esc(m.place)} · ${m.start.slice(2).replace(/-/g, '.')} – ${m.end.slice(2).replace(/-/g, '.')}</div>` +
+      (m.cast ? `<div class="gsc${castHit ? ' hit' : ''}">${esc(m.cast)}</div>` : '') +
+      `<div class="gsa">${gsCtx === 'form' ? `<button type="button" class="btn pri" data-gsuse="${i}">이 극으로 채우기</button>`
+        : `<button type="button" class="btn" data-gsmine="${i}">내 일정에 넣기</button>${favOf(curFav) && !mine.has(norm(m.title)) ? `<button type="button" class="btn pri" data-gsshow="${i}">${esc(favOf(curFav).name)} 작품으로</button>` : ''}`}</div></li>`;
+  }).join('') : `<li class="empty">${q ? '찾는 극이 없어요. 목록에 없는 극은 직접 입력해 주세요.' : '보여 줄 극이 없어요.'}</li>`;
+  $('gsnote').textContent = `${MUSICALS_UPDATED.replace(/-/g, '.')} 기준 대학로·중소극장 뮤지컬 목록이에요. 일정과 캐스팅은 바뀔 수 있으니 예매처에서 꼭 확인하세요.`;
+}
+$('gsBtn').addEventListener('click', () => openGs('actor'));
+$('f-gs').addEventListener('click', () => openGs('form'));
+$('gsclose').addEventListener('click', closeGs);
+$('gsq').addEventListener('input', renderGs);
+$('gsheet').addEventListener('click', e => {
+  const f = e.target.closest('[data-gsf]'); if (f) { gsFilter = f.dataset.gsf; renderGs(); return; }
+  const b = e.target.closest('[data-gsuse],[data-gsmine],[data-gsshow]'); if (!b) return;
+  const m = MUSICALS[+(b.dataset.gsuse ?? b.dataset.gsmine ?? b.dataset.gsshow)]; if (!m) return;
+  const day = selected >= m.start && selected <= m.end ? selected : (m.start > today ? m.start : today);
+  closeGs();
+  if (b.dataset.gsshow !== undefined) {
+    openShow(null);
+    $('s-title').value = m.title; $('s-place').value = m.place; $('s-start').value = m.start; $('s-end').value = m.end; $('s-role').focus();
+    return;
+  }
+  if (b.dataset.gsmine !== undefined) { openForm('mine'); $('f-date').value = day; }
+  $('f-title').value = `${m.title} 관람`; $('f-type').value = 'show'; $('f-place').value = m.place;
+  if (form?.kind === 'mine' && !$('f-date').value) $('f-date').value = day;
+  toast(`${m.title} 정보를 채웠어요`, false);
 });
 
 /* ================= bar popup ================= */
