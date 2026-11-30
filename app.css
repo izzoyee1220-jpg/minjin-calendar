@@ -934,3 +934,10 @@ button,input,select,textarea{font-family:inherit}
 .fview input{width:18px;height:18px;accent-color:var(--pp)}
 .fview small{color:var(--muted);font-size:11.5px}
 .form .fview input[type=checkbox]{-webkit-appearance:checkbox;appearance:auto;width:18px!important;height:18px!important;min-height:0!important;padding:0!important;margin:0;border:0!important;flex:none;box-shadow:none!important;background:none!important}
+/* 배너 그라데이션 약하게 · 사인 지우기 */
+.bn-shade{background:linear-gradient(90deg,rgba(58,42,102,.82) 0%,rgba(58,42,102,.55) 18%,rgba(76,55,130,.15) 36%,rgba(76,55,130,0) 46%)!important}
+.bn-sign{display:none!important}
+.bn-text{text-shadow:0 1px 10px rgba(30,15,70,.45)}
+@media(max-width:600px){.bn-shade{background:linear-gradient(90deg,rgba(58,42,102,.85) 0%,rgba(58,42,102,.6) 24%,rgba(76,55,130,.18) 44%,rgba(76,55,130,0) 56%)!important}}
+.banner #mimg{width:100%!important;left:0}
+@media(min-width:601px){.banner #mimg{width:66%!important;left:auto;right:0;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}}
