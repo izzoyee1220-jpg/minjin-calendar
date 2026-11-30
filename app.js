@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 34;
+const APP_V = 35;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -1102,36 +1102,118 @@ $('bform').addEventListener('submit', async e => {
 
 
 /* ================= AI (Gemini via Firebase AI Logic) ================= */
-const MODELS = [...new Set([firebaseConfig.aiModel || 'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'])];
-let aiIdx = 0, aiCache = {};
-function modelAt(i) {
-  if (!aiCache[i]) { const ai = getAI(app, {backend: new GoogleAIBackend()}); aiCache[i] = getGenerativeModel(ai, {model: MODELS[i]}); }
-  return aiCache[i];
+// 2026-12 기준 Firebase AI Logic 문서: gemini-3.8-flash / 3.6-flash / 3.5-flash-lite 는 결제 없이 사용 가능.
+// gemini-3.5-flash(→3.6), gemini-2.5-flash(→3.5-flash-lite) 는 다른 모델로 넘어가는 중이라 맨 뒤에 둬요.
+const AI_DEPRECATED = ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.7-flash'];
+const MODELS = (() => {
+  const want = S(firebaseConfig.aiModel).trim();
+  const main = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  const list = want && !AI_DEPRECATED.includes(want) ? [want, ...main] : [...main, ...(want ? [want] : [])];
+  return [...new Set(list)];
+})();
+const AI_TIMEOUT = 120000;
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_PWA = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+let aiIdx = 0, aiCache = {}, aiNoStream = false, aiChecked = false;
+const aiLog = (...a) => { try { console.log('%c[AI]', 'color:#7B4FD0;font-weight:bold', ...a); } catch (e) {} };
+function modelAt(i, plain) {
+  const k = i + (plain ? ':plain' : ':think');
+  if (!aiCache[k]) {
+    const ai = getAI(app, {backend: new GoogleAIBackend()});
+    const name = MODELS[i], params = {model: name};
+    // Gemini 3.x Flash 는 기본 생각 단계가 길어서 시간이 오래 걸려요 → LOW 로 줄여요 (Lite 는 기본이 가장 낮아요)
+    if (!plain && !/lite/.test(name)) params.generationConfig = {thinkingConfig: {thinkingLevel: 'LOW'}};
+    aiCache[k] = getGenerativeModel(ai, params, {timeout: AI_TIMEOUT});
+  }
+  return aiCache[k];
+}
+function aiInfo(e) {
+  const msg = S(e?.message || e?.code || e);
+  const status = Number(e?.customErrorData?.status || e?.status || (/\[(\d{3})[ \]]/.exec(msg) || [])[1] || 0) || 0;
+  const name = S(e?.name), code = S(e?.code);
+  let kind = 'other';
+  if (code === 'empty') kind = 'empty';
+  else if (name === 'AbortError' || /abort/i.test(msg)) kind = 'abort';
+  else if (/failed to fetch|load failed|network|timed? ?out|timeout|ERR_|connection/i.test(msg) && !status) kind = 'network';
+  else if (status === 429 || /quota|exhausted|rate.?limit|429/i.test(msg)) kind = 'quota';
+  else if (/app.?check/i.test(msg) || status === 401 || status === 403) kind = 'auth';
+  else if (status === 400 && /thinking|generation_?config|invalid.?argument|unknown name/i.test(msg)) kind = 'config';
+  else if ([404, 500, 502, 503, 504].includes(status) || /not.?found|not supported|unavailable|deprecated|free.?tier|overloaded|internal/i.test(msg)) kind = 'model';
+  return {kind, status, name, code, msg: msg.replace(/AIza[\w-]{20,}/g, 'AIza…'), cause: S(e?.cause?.message || e?.customErrorData?.statusText || '')};
+}
+async function aiCheck() {
+  if (aiChecked) return; aiChecked = true;
+  aiLog('환경', {online: navigator.onLine, iOS: IS_IOS, 홈화면앱: IS_PWA, 모델순서: MODELS, appCheck: firebaseConfig.recaptchaSiteKey ? '사용(ReCaptcha v3)' : '안 씀 (Firebase 콘솔 App Check = 모니터링이면 정상)', timeout: AI_TIMEOUT + 'ms'});
+}
+// 콘솔에서 mjAiCheck() 를 치면 모델마다 짧게 불러 봐서 연결 상태를 알려 줘요.
+window.mjAiCheck = async () => {
+  aiChecked = false; await aiCheck();
+  const out = [];
+  for (let i = 0; i < MODELS.length; i++) {
+    const t0 = Date.now();
+    try { const r = await modelAt(i, true).generateContent('ping 이라고만 답해'); out.push({model: MODELS[i], ok: true, ms: Date.now() - t0, text: S(r.response.text()).slice(0, 20)}); }
+    catch (e) { const f = aiInfo(e); out.push({model: MODELS[i], ok: false, ms: Date.now() - t0, kind: f.kind, status: f.status, msg: f.msg.slice(0, 160)}); }
+  }
+  console.table(out); return out;
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function aiOnce(i, parts, onText, stream, plain) {
+  const m = modelAt(i, plain);
+  if (stream) {
+    const res = await m.generateContentStream(parts);
+    let t = '';
+    for await (const c of res.stream) { try { t += c.text(); } catch (e) {} onText(t); }
+    if (!t.trim()) { try { const full = await res.response; t = S(full.text()); } catch (e) {} }
+    if (!t.trim()) throw {code: 'empty', message: '빈 답이 왔어요'};
+    return t.trim();
+  }
+  const r = await m.generateContent(parts);
+  let t = ''; try { t = S(r.response.text()); } catch (e) {}
+  if (!t.trim()) throw {code: 'empty', message: '빈 답이 왔어요 (finishReason: ' + S(r.response?.candidates?.[0]?.finishReason) + ')'};
+  onText(t.trim());
+  return t.trim();
 }
 async function aiWrite(parts, onText) {
+  await aiCheck();
+  if (!navigator.onLine) throw {code: 'offline', message: 'offline: 인터넷에 연결되어 있지 않아요'};
   let lastErr;
-  for (let i = aiIdx; i < MODELS.length; i++) {
-    try {
-      const res = await modelAt(i).generateContentStream(parts);
-      let t = '';
-      for await (const c of res.stream) { try { t += c.text(); } catch (e) {} onText(t); }
-      if (!t.trim()) throw {code: 'empty'};
-      aiIdx = i;
-      return t.trim();
-    } catch (e) {
-      lastErr = e;
-      const m = String(e?.message || '');
-      if (!/404|not.?found|limit|quota|429|free.?tier|not supported|unavailable|503/i.test(m)) break;
+  const order = [...MODELS.keys()].slice(aiIdx).concat([...MODELS.keys()].slice(0, aiIdx));
+  let hardFail = true;
+  for (const i of order) {
+    let plain = false, stream = !aiNoStream, tries = 0;
+    while (tries < 4) {
+      const mode = stream ? 'stream' : 'once';
+      try {
+        aiLog('요청', {model: MODELS[i], mode, thinking: plain || /lite/.test(MODELS[i]) ? '기본' : 'LOW', try: tries + 1});
+        const t = await aiOnce(i, parts, onText, stream, plain);
+        if (hardFail) aiIdx = i; aiLog('성공', {model: MODELS[i], mode, 글자수: t.length});
+        return t;
+      } catch (e) {
+        lastErr = e; const f = aiInfo(e);
+        console.error('[AI] 실패', {model: MODELS[i], mode, try: tries + 1, kind: f.kind, status: f.status || '-', code: f.code || '-', name: f.name || '-', cause: f.cause || '-', message: f.msg});
+        tries++;
+        if (f.kind === 'config' && !plain) { plain = true; continue; }                   // 생각 설정을 못 알아들으면 설정 없이 다시
+        if (stream && ['abort', 'network', 'empty', 'other'].includes(f.kind)) {           // 스트림이 끊기면 한 번에 받기로
+          stream = false; if (IS_IOS || IS_PWA) aiNoStream = true; continue;
+        }
+        if (['abort', 'network'].includes(f.kind) && tries < 4) { await sleep(700 * tries); continue; } // 일시적 오류: 최대 2번 더
+        if (!['model', 'quota'].includes(f.kind)) hardFail = false;
+        if (f.kind === 'network') throw e;                                                 // 기기 인터넷 문제면 다른 모델도 똑같아서 멈춰요
+        break;                                                                              // quota / model / auth / 그 외 → 다음 모델
+      }
     }
   }
   throw lastErr;
 }
 function aiErr(e) {
-  const m = String(e?.message || e?.code || e || '');
-  const tail = m.replace(/https?:\/\/\S+/g, '').trim();
-  const raw = ` (오류: ${tail.slice(-180)})`;
-  if (/quota|429|exhausted/i.test(m)) return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.' + raw;
-  if (/api.?not.?enabled|has not been used|SERVICE_DISABLED/i.test(m)) return 'Firebase에서 AI Logic이 아직 다 켜지지 않았어요.' + raw;
+  const f = aiInfo(e);
+  const raw = ` (오류: ${[f.status || '', f.kind, f.msg.replace(/https?:\/\/\S+/g, '').trim().slice(-140)].filter(Boolean).join(' · ')})`;
+  if (f.code === 'offline') return '인터넷에 연결되어 있지 않아요. 연결을 확인하고 다시 눌러 주세요.';
+  if (f.kind === 'quota') return '오늘 무료 AI 사용량을 다 썼어요. 내일 다시 해 주세요.' + raw;
+  if (f.kind === 'abort' || f.kind === 'network') return 'AI 연결이 중간에 끊겼어요. 답을 받는 동안에는 앱을 닫거나 다른 앱으로 넘어가지 말고, 와이파이/데이터를 확인한 뒤 다시 눌러 주세요.' + raw;
+  if (/api.?not.?enabled|has not been used|SERVICE_DISABLED/i.test(f.msg)) return 'Firebase에서 AI Logic(Gemini Developer API)이 아직 다 켜지지 않았어요.' + raw;
+  if (f.kind === 'auth') return 'Firebase 보안 설정(App Check/API 키) 때문에 막혔어요.' + raw;
+  if (f.kind === 'model') return '지금 AI 모델을 쓸 수 없어요. 잠시 뒤 다시 해 주세요.' + raw;
   return 'AI가 답하지 못했어요.' + raw;
 }
 async function saveNote(id, data) { await setDoc(doc(db, 'users', me.uid, 'prefs', id), data); }
