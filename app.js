@@ -14,7 +14,7 @@ import { SEED } from './seed.js';
 import { MUSICALS, MUSICALS_UPDATED } from './musicals.js';
 
 /* 폰에 예전 화면(index.html)이 남아 있으면 새로 받아오기 */
-const APP_V = 24;
+const APP_V = 25;
 if (!document.getElementById('v-tickets')) {
   const k = 'mj-reload-' + APP_V;
   try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); location.replace(location.pathname.replace(/[^/]*$/, '') + 'index.html?v=' + APP_V + '&r=' + Date.now() + location.hash); } } catch (e) {}
@@ -54,7 +54,7 @@ const now = new Date(), today = ymd(now);
 let view = new Date(now.getFullYear(), now.getMonth(), 1), aview = new Date(view), smonth = new Date(view);
 let selected = today;
 let me = null, profile = null;
-let events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true};
+let sharedEv = [], events = [], photos = [], favs = [], shows = [], perfs = [], friendDocs = [], prefs = {friends: {}, showActor: true, showFriends: true};
 let friendEvents = {}, friendSubs = {}, people = {};
 let shown = new Set(TYPES.map(t => t.k));
 let showPast = false, curFav = store.get('mj-fav', '');
@@ -188,7 +188,7 @@ function startListeners() {
   unsubs.push(onSnapshot(collection(db, 'users', uid, 'prefs'), snap => {
     const notes = {};
     for (const d of snap.docs) if (d.id !== 'main') notes[d.id] = d.data();
-    aiNotes = notes;
+    aiNotes = notes; migrateWk();
     const md0 = snap.docs.find(d => d.id === 'main');
     const v = md0 ? md0.data() : {};
     const fr = v.friends && typeof v.friends === 'object' ? v.friends : {};
@@ -209,7 +209,8 @@ function startListeners() {
     render();
   }, () => {}));
   unsubs.push(onSnapshot(collection(db, 'catalog_perfs'), snap => {
-    perfs = snap.docs.map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), show: S(v.show), date: S(v.date), time: S(v.time), note: S(v.note),
+    sharedEv = snap.docs.filter(d => d.data().kind === 'event').map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), date: S(v.date), end: S(v.end), time: S(v.time), show: S(v.show).slice(0, 30), title: S(v.title).slice(0, 40), detail: S(v.detail).slice(0, 160), url: S(v.url)}; }).filter(x => isDate(x.date) && x.title);
+    perfs = snap.docs.filter(d => !d.data().kind).map(d => { const v = d.data(); return {id: d.id, actor: S(v.actor), show: S(v.show), date: S(v.date), time: S(v.time), note: S(v.note),
       cast: Array.isArray(v.cast) ? v.cast.map(c => ({role: S(c?.role).slice(0, 20), name: S(c?.name).slice(0, 20)})).filter(c => c.name) : []}; }).filter(p => isDate(p.date));
     render();
   }, () => {}));
@@ -271,7 +272,7 @@ function renderChips() {
 function gridHTML(y, m, withMine, withActor, fav) {
   const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const spans = withMine ? events.filter(e => e.end && shown.has(e.type)).map(e => ({id: 'm:' + e.id, start: e.date, end: e.end, title: e.title, c: colorOfE(e)}))
-    : fav ? wkItems(fav).map(w => ({id: `w:${w.doc}:${w.idx}`, start: w.date, end: wkEnd(w), title: '✨ ' + w.title, c: wkColor(w, fav)})) : [];
+    : fav ? wkItems(fav).map(w => ({id: `w:${w.id}`, start: w.date, end: wkEnd(w), title: '✨ ' + w.title, c: wkColor(w, fav)})) : [];
   const weekLanes = [];
   const lanesFor = wi => {
     if (weekLanes[wi]) return weekLanes[wi];
@@ -403,18 +404,30 @@ function renderActorCal() {
   renderWeek();
 }
 
-/* ================= weekly events (직접 입력) ================= */
+/* ================= weekly events (직접 입력, 모두가 함께 봐요) ================= */
+let migrating = false;
+async function migrateWk() {
+  if (migrating || !me) return;
+  const old = Object.entries(aiNotes).filter(([id, n]) => id.startsWith('wk-') && Array.isArray(n.items)); if (!old.length) return;
+  migrating = true;
+  try {
+    for (const [id, n] of old) {
+      const fav = id.slice(3).replace(/-\d{8}$/, '');
+      const b = writeBatch(db);
+      for (const it of n.items) if (isDate(S(it.date)) && S(it.title)) b.set(doc(db, 'catalog_perfs', newId('ev')), {kind: 'event', actor: fav, date: S(it.date), end: S(it.end), time: S(it.time), show: S(it.show).slice(0, 30), title: S(it.title).slice(0, 40), detail: S(it.detail).slice(0, 160), url: okUrl(it.url), by: me.uid, at: Date.now()});
+      b.delete(doc(db, 'users', me.uid, 'prefs', id));
+      await b.commit();
+    }
+  } catch (e) {}
+  migrating = false;
+}
 let wkOff = 0, wkEdit = null;
 const keyD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const mondayOf = off => { const d = new Date(today + 'T00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 7 * off); return d; };
 const mondayKeyOf = k => { const d = new Date(k + 'T00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return keyD(d); };
 const wkDocId = (fav, mon) => `wk-${fav}-${mon.replace(/-/g, '')}`;
 const WK_PRESETS = ['스페셜 커튼콜', '관객과의 대화', '증정 이벤트', '싱어롱', '막공', '티켓 오픈', '방송 출연', '팬미팅'];
-function wkItems(fav) {
-  const out = [];
-  for (const [id, n] of Object.entries(aiNotes)) if (id.startsWith(`wk-${fav}-`) && Array.isArray(n.items)) n.items.forEach((x, i) => out.push({...x, doc: id, idx: i}));
-  return out;
-}
+const wkItems = fav => sharedEv.filter(x => x.actor === fav);
 const wkColor = (w, fav) => { const t = S(w.show).replace(/\s/g, ''); const sh = t && shows.find(s => (!fav || s.actor === fav) && s.title.replace(/\s/g, '') === t); return sh ? sh.color : 'var(--kh)'; };
 const wkEnd = x => isDate(x.end) && x.end > x.date ? x.end : x.date;
 const wkOn = (d, fav) => wkItems(fav).filter(x => x.date <= d && d <= wkEnd(x)).sort((a, b) => S(a.time).localeCompare(S(b.time)));
@@ -426,7 +439,7 @@ function wkItem(w, showDate) {
   return `<li class="item wki"><div class="when">${when}</div><div><div class="t">✨ ${esc(w.title)}</div>` +
     `<div class="meta">${multi ? `<span class="wkper">기간 ${md(w.date)}(${wdOf(w.date)}) – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})</span>` : ''}${w.show ? `<span><span class="dot" style="background:${wkColor(w, '')}"></span> ${esc(w.show)}</span>` : ''}</div>${w.detail ? `<div class="memo">${esc(w.detail)}</div>` : ''}` +
     `${okUrl(w.url) ? `<a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a>` : ''}</div>` +
-    `<div class="iacts"><button class="btn ghost" data-wkedit="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 수정">수정</button><button class="btn ghost" data-wkdel="${esc(w.doc)}:${w.idx}" aria-label="${esc(w.title)} 지우기">지우기</button></div></li>`;
+    `<div class="iacts"><button class="btn ghost" data-wkedit="${esc(w.id)}" aria-label="${esc(w.title)} 수정">수정</button><button class="btn ghost" data-wkdel="${esc(w.id)}" aria-label="${esc(w.title)} 지우기">지우기</button></div></li>`;
 }
 function renderWeek() {
   if (!$('wklist')) return;
@@ -473,17 +486,10 @@ $('wkform').addEventListener('submit', async e => {
   else if (it.end < it.date) { $('wkerr').textContent = '끝나는 날짜가 시작 날짜보다 빨라요.'; return; }
   else if ((new Date(it.end) - new Date(it.date)) / 864e5 > 120) { $('wkerr').textContent = '기간은 120일까지만 넣을 수 있어요.'; return; }
   if ($('wk-url').value.trim() && !it.url) { $('wkerr').textContent = '링크는 https:// 로 시작하는 주소만 넣을 수 있어요.'; return; }
-  const id = wkDocId(fv.id, mondayKeyOf(it.date));
+  const id = wkEdit?.id || newId('ev');
   $('wksave').disabled = true;
   try {
-    if (wkEdit) {
-      const old = aiNotes[wkEdit.doc];
-      if (wkEdit.doc === id) await saveNote(id, {...old, items: old.items.map((x, i) => i === wkEdit.idx ? it : x), at: Date.now()});
-      else {
-        await saveNote(wkEdit.doc, {...old, items: old.items.filter((_, i) => i !== wkEdit.idx), at: Date.now()});
-        const n = aiNotes[id]; await saveNote(id, {items: [...(n?.items || []), it], at: Date.now()});
-      }
-    } else { const n = aiNotes[id]; await saveNote(id, {items: [...(Array.isArray(n?.items) ? n.items : []), it], at: Date.now()}); }
+    await setDoc(doc(db, 'catalog_perfs', id), {kind: 'event', actor: fv.id, ...it, by: me.uid, at: Date.now()});
     const d = new Date(it.date + 'T00:00');
     wkOff = Math.round((new Date(mondayKeyOf(it.date) + 'T00:00') - mondayOf(0)) / 6048e5);
     aview = new Date(d.getFullYear(), d.getMonth(), 1); selected = it.date;
@@ -498,10 +504,9 @@ $('wklist').addEventListener('click', wkClick);
 $('adlist').addEventListener('click', wkClick);
 async function wkClick(e) {
   const b = e.target.closest('[data-wkdel],[data-wkedit]'); if (!b) return;
-  const k = b.dataset.wkdel || b.dataset.wkedit, c = k.lastIndexOf(':'), id = k.slice(0, c), idx = +k.slice(c + 1), n = aiNotes[id];
-  if (!n || !Array.isArray(n.items) || !n.items[idx]) return;
-  if (b.dataset.wkedit) { openWk({...n.items[idx], doc: id, idx}); $('wkform').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
-  try { await saveNote(id, {...n, items: n.items.filter((_, i) => i !== idx)}); toast('지웠어요', false); } catch (err) { toast('지우지 못했어요', false); }
+  const w = sharedEv.find(x => x.id === (b.dataset.wkdel || b.dataset.wkedit)); if (!w) return;
+  if (b.dataset.wkedit) { openWk(w); $('wkform').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
+  try { await deleteDoc(doc(db, 'catalog_perfs', w.id)); toast('지웠어요', false); } catch (err) { toast('지우지 못했어요', false); }
 }
 
 /* ================= friends ================= */
@@ -1268,8 +1273,8 @@ function openBar(key) {
     per = `${md(ev.date)}(${wdOf(ev.date)}) – ${md(ev.end || ev.date)}(${wdOf(ev.end || ev.date)})${ev.time ? ' · ' + ev.time : ''}`;
     body = `<p><span class="dot" style="background:${c}"></span> ${esc(sh ? sh.title : typeOf(ev.type).name)}${ev.place ? ' · ' + esc(ev.place) : ''}</p>${ev.memo ? `<p class="bm">${esc(ev.memo)}</p>` : ''}`;
   } else {
-    const idx = +rest.pop(), id = rest.join(':'), n = aiNotes[id], w = n?.items?.[idx]; if (!w) return;
-    barCur = {k, w: {...w, doc: id, idx}}; c = wkColor(w, ''); t = '✨ ' + w.title;
+    const w = sharedEv.find(x => x.id === rest.join(':')); if (!w) return;
+    barCur = {k, w}; c = wkColor(w, ''); t = '✨ ' + w.title;
     per = `${md(w.date)}(${wdOf(w.date)})${wkEnd(w) !== w.date ? ` – ${md(wkEnd(w))}(${wdOf(wkEnd(w))})` : ''}${w.time ? ' · ' + w.time : ''}`;
     body = `${w.show ? `<p><span class="dot" style="background:${c}"></span> ${esc(w.show)}</p>` : ''}${w.detail ? `<p class="bm">${esc(w.detail)}</p>` : ''}${okUrl(w.url) ? `<p><a class="wksrc" href="${esc(okUrl(w.url))}" target="_blank" rel="noopener noreferrer">공지 보기 ↗</a></p>` : ''}`;
   }
